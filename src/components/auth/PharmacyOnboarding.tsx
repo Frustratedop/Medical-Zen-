@@ -171,11 +171,11 @@ export const PharmacyOnboarding: React.FC = () => {
             <p className="text-xs text-amber-800">
               Create or join your cloud pharmacy first, then you can import or export your previous session records from Settings.
             </p>
-            <div className="flex items-center gap-2 pt-1">
+            <div className="flex flex-wrap items-center gap-2 pt-1">
               <button
                 type="button"
                 onClick={exportLegacySession}
-                className="px-3 py-1.5 bg-amber-900 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5"
+                className="px-3 py-1.5 bg-amber-900 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 min-h-[36px]"
               >
                 <Download className="w-3.5 h-3.5" />
                 Export JSON Backup
@@ -183,7 +183,7 @@ export const PharmacyOnboarding: React.FC = () => {
               <button
                 type="button"
                 onClick={clearLegacySession}
-                className="px-3 py-1.5 bg-white border border-amber-300 text-amber-900 text-xs font-semibold rounded-lg"
+                className="px-3 py-1.5 bg-white border border-amber-300 text-amber-900 text-xs font-semibold rounded-lg min-h-[36px]"
               >
                 Dismiss Legacy Cache
               </button>
@@ -193,6 +193,7 @@ export const PharmacyOnboarding: React.FC = () => {
 
         {/* Create New Pharmacy Form */}
         <form
+          noValidate
           onSubmit={handleSubmit}
           className="bg-white border border-slate-200 rounded-2xl p-6 space-y-5 shadow-xs"
         >
@@ -202,21 +203,6 @@ export const PharmacyOnboarding: React.FC = () => {
               {t('onboarding.registerDesc')}
             </p>
           </div>
-
-          {error && (
-            <div
-              role="alert"
-              className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-start gap-2"
-            >
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
-              <div className="space-y-1 min-w-0">
-                <p className="leading-relaxed">{error}</p>
-                {errorMeta && (
-                  <p className="text-[11px] font-mono text-rose-700/90 break-all">{errorMeta}</p>
-                )}
-              </div>
-            </div>
-          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="sm:col-span-2">
@@ -343,10 +329,25 @@ export const PharmacyOnboarding: React.FC = () => {
             </div>
           </div>
 
+          {error && (
+            <div
+              role="alert"
+              className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-start gap-2"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
+              <div className="space-y-1 min-w-0">
+                <p className="leading-relaxed">{error}</p>
+                {errorMeta && (
+                  <p className="text-[11px] font-mono text-rose-700/90 break-all">{errorMeta}</p>
+                )}
+              </div>
+            </div>
+          )}
+
           <button
             type="submit"
             disabled={submitting || createdRedirecting}
-            className="w-full py-3 px-4 bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white text-sm font-semibold rounded-xl shadow-xs transition"
+            className="w-full py-3 px-4 bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white text-sm font-semibold rounded-xl shadow-xs transition min-h-[44px]"
           >
             {createdRedirecting
               ? 'Opening Your Pharmacy...'

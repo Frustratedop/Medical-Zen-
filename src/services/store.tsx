@@ -3480,7 +3480,38 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         })
       );
 
+      const restoredGeneralMovements: GeneralItemMovement[] = [];
+      const runningGiBalances = new Map<string, number>();
+      const giTotalsToRestore = new Map<string, number>();
+      for (const g of demoGeneralItems) {
+        runningGiBalances.set(g.itemId, Math.max(0, g.currentStockQty));
+      }
+
       for (const l of target.lines) {
+        const giId = getGeneralItemIdFromVirtualBatchId(l.batchId);
+        if (giId) {
+          const gi = demoGeneralItems.find((g) => g.itemId === giId);
+          if (!gi) continue;
+          const prevBal = runningGiBalances.get(giId) ?? Math.max(0, gi.currentStockQty);
+          const nextBal = Math.min(1000000, prevBal + l.quantity);
+          runningGiBalances.set(giId, nextBal);
+          giTotalsToRestore.set(giId, (giTotalsToRestore.get(giId) || 0) + l.quantity);
+          restoredGeneralMovements.push({
+            movementId: `gim_${makeIdempKey('cancel')}`,
+            pharmacyId: target.pharmacyId,
+            branchId: gi.branchId ?? target.branchId ?? null,
+            itemId: giId,
+            itemNameSnapshot: gi.name,
+            type: 'sale_cancel_in',
+            quantityDelta: l.quantity,
+            balanceAfter: nextBal,
+            referenceId: saleId,
+            reason,
+            createdByUid: currentUser?.uid || 'demo',
+            createdAt: now,
+          });
+          continue;
+        }
         const batch = demoBatches.find((b) => b.batchId === l.batchId);
         if (!batch) continue;
         restoredMovements.push({
@@ -3498,6 +3529,19 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           createdByUid: currentUser?.uid || 'demo',
           createdAt: now,
         });
+      }
+      if (giTotalsToRestore.size > 0) {
+        setDemoGeneralItems((prev) =>
+          prev.map((g) => {
+            const restored = giTotalsToRestore.get(g.itemId) || 0;
+            if (restored <= 0) return g;
+            const nextBal = Math.min(1000000, Math.max(0, g.currentStockQty) + restored);
+            return { ...g, currentStockQty: nextBal, updatedAt: now };
+          })
+        );
+      }
+      if (restoredGeneralMovements.length > 0) {
+        setDemoGeneralItemMovements((prev) => [...restoredGeneralMovements, ...prev]);
       }
 
       setDemoSales((prev) =>

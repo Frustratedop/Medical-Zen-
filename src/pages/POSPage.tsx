@@ -1301,6 +1301,7 @@ export const POSPage: React.FC = () => {
         mobilePane === 'catalogue' && cartLines.length > 0 ? 'pb-20 md:pb-8' : 'pb-6 md:pb-8'
       }`}
     >
+      <h1 className="sr-only">Counter POS &amp; Billing</h1>
       {/* Scanner, Review & Photo Modals */}
       <ScannerModal
         open={isScannerOpen}
@@ -2643,7 +2644,7 @@ export const POSPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handleQuickAddFromQuery(customerSearch)}
-                  className="text-[11px] font-semibold text-teal-700 hover:underline flex items-center gap-1"
+                  className="text-[11px] font-semibold text-teal-700 hover:bg-teal-50 px-2 py-1 rounded-lg inline-flex items-center gap-1 min-h-[36px]"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   <span>Quick Add</span>
@@ -2652,8 +2653,14 @@ export const POSPage: React.FC = () => {
 
               {/* Unified Searchable Customer Combobox */}
               <div ref={customerPickerRef} className="relative">
-                <div className="relative flex items-center">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" />
+                <div
+                  className={`flex items-center gap-1 border rounded-xl min-h-[40px] pl-2.5 pr-1 transition focus-within:ring-2 focus-within:ring-teal-500/30 focus-within:border-teal-500 ${
+                    isCustomerDropdownOpen
+                      ? 'bg-white border-teal-500'
+                      : 'bg-slate-50 border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <Search className="w-3.5 h-3.5 text-slate-400 shrink-0 pointer-events-none" />
                   <input
                     ref={customerSearchInputRef}
                     id="pos-customer-filter"
@@ -2719,13 +2726,9 @@ export const POSPage: React.FC = () => {
                         ? `Selected: ${selectedCustomer.name} — search to switch...`
                         : 'Search saved customer by name or phone...'
                     }
-                    className={`w-full pl-8 pr-16 py-2 border rounded-xl text-xs min-h-[40px] transition focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500 ${
-                      isCustomerDropdownOpen
-                        ? 'bg-white border-teal-500'
-                        : 'bg-slate-50 border-slate-200 hover:border-slate-300'
-                    }`}
+                    className="flex-1 min-w-0 py-2 bg-transparent text-xs focus:outline-none"
                   />
-                  <div className="absolute right-1.5 flex items-center gap-0.5">
+                  <div className="flex items-center gap-0.5 shrink-0">
                     {customerSearch && (
                       <button
                         type="button"
@@ -2734,7 +2737,7 @@ export const POSPage: React.FC = () => {
                           setCustomerSearch('');
                           customerSearchInputRef.current?.focus();
                         }}
-                        className="p-1 text-slate-400 hover:text-slate-700 rounded-md"
+                        className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center p-1 text-slate-400 hover:text-slate-700 rounded-md"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -2749,7 +2752,7 @@ export const POSPage: React.FC = () => {
                           customerSearchInputRef.current?.focus();
                         }
                       }}
-                      className="p-1 text-slate-500 hover:text-slate-800 rounded-md"
+                      className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center p-1 text-slate-500 hover:text-slate-800 rounded-md"
                     >
                       {isCustomerDropdownOpen ? (
                         <ChevronUp className="w-4 h-4" />
@@ -2896,7 +2899,7 @@ export const POSPage: React.FC = () => {
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-2">
               <div className="relative">
                 <User className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-3" />
                 <input
@@ -3034,34 +3037,34 @@ export const POSPage: React.FC = () => {
 
             {/* Payment Method & Split-Tender Builder */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[10px] font-bold uppercase text-slate-500">{t('pos.paymentMode')}</span>
-                <div className="flex items-center gap-1 text-[10px]">
+                <div className="flex flex-wrap items-center gap-1 text-[10px]">
                   <button
                     type="button"
                     onClick={() => applySplitPreset('cash_upi')}
-                    className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold min-h-[30px]"
+                    className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold min-h-[36px]"
                   >
                     Cash+UPI
                   </button>
                   <button
                     type="button"
                     onClick={() => applySplitPreset('cash_card')}
-                    className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold min-h-[30px]"
+                    className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold min-h-[36px]"
                   >
                     Cash+Card
                   </button>
                   <button
                     type="button"
                     onClick={() => applySplitPreset('cash_credit')}
-                    className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold min-h-[30px]"
+                    className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold min-h-[36px]"
                   >
                     Cash+Udhar
                   </button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-5 gap-1 p-1 bg-slate-100 rounded-xl">
+              <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-3 xl:grid-cols-5 gap-1 p-1 bg-slate-100 rounded-xl">
                 {(['cash', 'upi', 'card', 'credit', 'split'] as PaymentMode[]).map((mode) => {
                   const labelKey =
                     mode === 'cash'
@@ -3081,7 +3084,7 @@ export const POSPage: React.FC = () => {
                         setPaymentMode(mode);
                         setIsAmountPaidManual(false);
                       }}
-                      className={`py-2 text-[11px] font-semibold uppercase rounded-lg transition min-h-[40px] ${
+                      className={`py-2 px-1 text-[11px] font-semibold uppercase rounded-lg transition min-h-[40px] ${
                         paymentMode === mode
                           ? 'bg-white text-slate-900 shadow-xs'
                           : 'text-slate-600 hover:text-slate-900'
@@ -3206,7 +3209,7 @@ export const POSPage: React.FC = () => {
 
                 {splitRows.map((row, idx) => (
                   <div key={row.id} className="grid grid-cols-12 gap-1.5 items-center">
-                    <div className="col-span-4">
+                    <div className="col-span-6 xl:col-span-4">
                       <select
                         aria-label={`Split tender mode ${idx + 1}`}
                         value={row.mode}
@@ -3224,7 +3227,7 @@ export const POSPage: React.FC = () => {
                         <option value="credit">{t('pos.modeCredit')}</option>
                       </select>
                     </div>
-                    <div className="col-span-4">
+                    <div className="col-span-6 xl:col-span-4">
                       <input
                         aria-label={`Split tender rupees ${idx + 1}`}
                         type="text"
@@ -3240,7 +3243,7 @@ export const POSPage: React.FC = () => {
                         className="w-full p-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold tabular-nums text-right min-h-[38px]"
                       />
                     </div>
-                    <div className="col-span-3">
+                    <div className="col-span-10 xl:col-span-3">
                       <input
                         aria-label={`Split tender reference ${idx + 1}`}
                         type="text"
@@ -3256,7 +3259,7 @@ export const POSPage: React.FC = () => {
                         className="w-full p-1.5 bg-white border border-slate-300 disabled:bg-slate-100 rounded-lg text-[11px] font-mono min-h-[38px]"
                       />
                     </div>
-                    <div className="col-span-1 flex justify-end">
+                    <div className="col-span-2 xl:col-span-1 flex justify-end">
                       {splitRows.length > 1 && (
                         <button
                           type="button"
@@ -3264,7 +3267,7 @@ export const POSPage: React.FC = () => {
                           onClick={() =>
                             setSplitRows((prev) => prev.filter((r) => r.id !== row.id))
                           }
-                          className="p-1.5 text-slate-400 hover:text-red-600 min-h-[36px]"
+                          className="min-w-[34px] min-h-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>

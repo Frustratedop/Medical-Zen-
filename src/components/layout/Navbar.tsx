@@ -66,28 +66,28 @@ export const Navbar: React.FC = () => {
       <header className="no-print sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 pt-safe">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-[52px] md:h-14 flex items-center justify-between gap-2 min-w-0">
           {/* Mobile Brand & Store/Branch context */}
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-1 min-w-0 overflow-hidden">
             <NavLink to="/" className="md:hidden flex items-center gap-2 shrink-0">
               <div className="w-8 h-8 rounded-lg bg-teal-700 text-white flex items-center justify-center font-bold text-xs tracking-tight shadow-xs">
                 MZ
               </div>
             </NavLink>
 
-            <div className="min-w-0 flex items-center gap-2">
+            <div className="flex-1 min-w-0 flex items-center gap-1.5 sm:gap-2">
               {currentPharmacy && (
-                <span className="md:hidden text-xs font-bold text-slate-900 truncate max-w-[110px]">
+                <span className="md:hidden text-xs font-bold text-slate-900 truncate max-w-[82px] sm:max-w-[140px]">
                   {currentPharmacy.name}
                 </span>
               )}
 
               {allowedBranches.length > 0 && (
-                <div className="flex items-center gap-1 pl-2 border-l border-slate-200 md:border-l-0 md:pl-0 min-w-0">
+                <div className="flex items-center gap-1 pl-1.5 sm:pl-2 border-l border-slate-200 md:border-l-0 md:pl-0 flex-1 min-w-0 max-w-[116px] sm:max-w-[200px]">
                   <MapPin className="w-3.5 h-3.5 text-teal-700 shrink-0" />
                   <select
                     aria-label={t('nav.activeBranch')}
                     value={selectedBranchId || ''}
                     onChange={(e) => setSelectedBranchId(e.target.value || null)}
-                    className="text-xs font-semibold text-slate-700 bg-transparent border-none py-1 focus:ring-0 cursor-pointer max-w-[88px] sm:max-w-[180px] truncate min-h-[36px]"
+                    className="w-full min-w-0 text-xs font-semibold text-slate-700 bg-transparent border-none py-1 focus:ring-0 cursor-pointer truncate min-h-[36px]"
                   >
                     {allowedBranches.map((b) => (
                       <option key={b.branchId} value={b.branchId}>
@@ -115,7 +115,7 @@ export const Navbar: React.FC = () => {
                 aria-label={t('nav.language')}
                 value={locale}
                 onChange={(e) => setLocale(e.target.value as SupportedLocale)}
-                className="text-[11px] font-bold text-slate-700 bg-transparent border-none py-1 focus:ring-0 cursor-pointer"
+                className="text-[11px] font-bold text-slate-700 bg-transparent border-none py-1 focus:ring-0 cursor-pointer min-h-[36px]"
               >
                 {availableLocales.map((loc) => (
                   <option key={loc.code} value={loc.code}>

@@ -346,7 +346,7 @@ export const BusinessDashboardPanel: React.FC<BusinessDashboardPanelProps> = ({
             <button
               type="button"
               onClick={handleExportLowStockCsv}
-              className="text-[11px] font-semibold text-teal-700 hover:underline"
+              className="px-2.5 py-1.5 rounded-lg border border-teal-200 bg-teal-50/70 hover:bg-teal-100 text-[11px] font-semibold text-teal-800 inline-flex items-center justify-center min-h-[34px] min-w-[44px]"
             >
               CSV
             </button>
@@ -396,7 +396,7 @@ export const BusinessDashboardPanel: React.FC<BusinessDashboardPanelProps> = ({
             <button
               type="button"
               onClick={() => handleExportVelocityCsv('fast')}
-              className="text-[11px] font-semibold text-teal-700 hover:underline"
+              className="px-2.5 py-1.5 rounded-lg border border-teal-200 bg-teal-50/70 hover:bg-teal-100 text-[11px] font-semibold text-teal-800 inline-flex items-center justify-center min-h-[34px] min-w-[44px]"
             >
               CSV
             </button>
@@ -446,7 +446,7 @@ export const BusinessDashboardPanel: React.FC<BusinessDashboardPanelProps> = ({
             <button
               type="button"
               onClick={() => handleExportVelocityCsv('slow')}
-              className="text-[11px] font-semibold text-teal-700 hover:underline"
+              className="px-2.5 py-1.5 rounded-lg border border-teal-200 bg-teal-50/70 hover:bg-teal-100 text-[11px] font-semibold text-teal-800 inline-flex items-center justify-center min-h-[34px] min-w-[44px]"
             >
               CSV
             </button>

@@ -243,19 +243,13 @@ export const PurchaseReturnModal: React.FC<PurchaseReturnModalProps> = ({
             type="button"
             aria-label="Close purchase return modal"
             onClick={onClose}
-            className="text-slate-400 hover:text-white p-1 rounded-lg"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-white p-1 rounded-lg"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs max-h-[82vh] overflow-y-auto">
-          {error && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 font-medium flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{error}</span>
-            </div>
-          )}
+        <form noValidate onSubmit={handleSubmit} className="p-6 space-y-4 text-xs max-h-[82vh] overflow-y-auto">
 
           <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
             {lineRows.map((row) => {
@@ -383,6 +377,13 @@ export const PurchaseReturnModal: React.FC<PurchaseReturnModalProps> = ({
               />
             </div>
           </div>
+
+          {error && (
+            <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 font-medium flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{error}</span>
+            </div>
+          )}
 
           <div className="flex gap-2 pt-2 border-t border-slate-100">
             <button

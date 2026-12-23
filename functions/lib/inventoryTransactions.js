@@ -255,29 +255,7 @@ function assertTxMemberAndSubscription(memSnap, pharmacySnap, caller) {
         pharmacyExists: pharmacySnap.exists,
         pharmacyData: pharmacySnap.data(),
     });
-    const subStatus = pharmacy.subscriptionStatus;
-    if (subStatus === 'pending_approval') {
-        throw new https_1.HttpsError('failed-precondition', 'subscription_pending_approval');
-    }
-    if (subStatus === 'suspended') {
-        throw new https_1.HttpsError('failed-precondition', 'subscription_suspended');
-    }
-    if (subStatus === 'inactive' || subStatus === 'expired') {
-        throw new https_1.HttpsError('failed-precondition', 'subscription_inactive');
-    }
-    const rawExp = pharmacy.membershipExpiresAt ?? pharmacy.trialEndsAt;
-    const expMs = typeof rawExp === 'number'
-        ? rawExp
-        : typeof rawExp === 'string'
-            ? Date.parse(rawExp)
-            : typeof rawExp?.toMillis === 'function'
-                ? rawExp.toMillis()
-                : typeof rawExp?.seconds === 'number'
-                    ? rawExp.seconds * 1000
-                    : null;
-    if (expMs !== null && Number.isFinite(expMs) && Date.now() > expMs) {
-        throw new https_1.HttpsError('failed-precondition', 'subscription_inactive');
-    }
+    (0, authPolicy_1.assertSubscriptionOperational)(pharmacy);
     return { member, pharmacy };
 }
 function assertTxBranchAccess(member, _branchId) {
@@ -481,10 +459,22 @@ async function executePostSaleTx(store, caller, rawData) {
             }
         }
         const batchMap = new Map();
+        const generalItemMap = new Map();
         for (const batchId of uniqueBatchIds) {
-            const bSnap = await tx.getDoc(store.collection('batches').doc(batchId));
-            if (bSnap.exists && bSnap.data()) {
-                batchMap.set(batchId, bSnap.data());
+            if (batchId.startsWith('GI_')) {
+                const giId = batchId.slice(3);
+                if (giId) {
+                    const giSnap = await tx.getDoc(store.collection('generalItems').doc(giId));
+                    if (giSnap.exists && giSnap.data()) {
+                        generalItemMap.set(giId, giSnap.data());
+                    }
+                }
+            }
+            else {
+                const bSnap = await tx.getDoc(store.collection('batches').doc(batchId));
+                if (bSnap.exists && bSnap.data()) {
+                    batchMap.set(batchId, bSnap.data());
+                }
             }
         }
         // ── PHASE 2: VALIDATION & AGGREGATION (NO WRITES) ────────────────────────
@@ -1487,10 +1477,22 @@ async function executeCancelSaleTx(store, caller, rawData) {
         const saleLines = Array.isArray(sale.lines) ? sale.lines : [];
         const uniqueBatchIds = Array.from(new Set(saleLines.map((l) => String(l.batchId || '')).filter(Boolean))).sort();
         const batchMap = new Map();
+        const generalItemMap = new Map();
         for (const batchId of uniqueBatchIds) {
-            const bSnap = await tx.getDoc(store.collection('batches').doc(batchId));
-            if (bSnap.exists && bSnap.data()) {
-                batchMap.set(batchId, bSnap.data());
+            if (batchId.startsWith('GI_')) {
+                const giId = batchId.slice(3);
+                if (giId) {
+                    const giSnap = await tx.getDoc(store.collection('generalItems').doc(giId));
+                    if (giSnap.exists && giSnap.data()) {
+                        generalItemMap.set(giId, giSnap.data());
+                    }
+                }
+            }
+            else {
+                const bSnap = await tx.getDoc(store.collection('batches').doc(batchId));
+                if (bSnap.exists && bSnap.data()) {
+                    batchMap.set(batchId, bSnap.data());
+                }
             }
         }
         // ── PHASE 2: VALIDATION & AGGREGATION (NO WRITES) ────────────────────────
@@ -1536,13 +1538,45 @@ async function executeCancelSaleTx(store, caller, rawData) {
             }
             throw new https_1.HttpsError('failed-precondition', 'Sale is already cancelled.');
         }
-        // Aggregate restoration quantities by batchId and check batch eligibility
+        // Aggregate restoration quantities by batchId / generalItemId and check eligibility
         const restoreQtyByBatch = new Map();
         const eligibleLinesByBatch = new Map();
+        const restoreQtyByGi = new Map();
+        const eligibleLinesByGi = new Map();
         const skippedBatches = [];
         const skippedSet = new Set();
         for (const line of saleLines) {
             const batchId = String(line.batchId || '');
+            if (batchId.startsWith('GI_')) {
+                const giId = batchId.slice(3);
+                const gi = giId ? generalItemMap.get(giId) : undefined;
+                if (!gi || !giId) {
+                    if (!skippedSet.has(batchId)) {
+                        skippedSet.add(batchId);
+                        skippedBatches.push({ batchId, reason: 'general_item_not_found' });
+                    }
+                    continue;
+                }
+                if (gi.pharmacyId !== pharmacyId) {
+                    if (!skippedSet.has(batchId)) {
+                        skippedSet.add(batchId);
+                        skippedBatches.push({ batchId, reason: 'pharmacy_mismatch' });
+                    }
+                    continue;
+                }
+                if (gi.status !== 'active') {
+                    if (!skippedSet.has(batchId)) {
+                        skippedSet.add(batchId);
+                        skippedBatches.push({ batchId, reason: `general_item_${gi.status}` });
+                    }
+                    continue;
+                }
+                restoreQtyByGi.set(giId, (restoreQtyByGi.get(giId) || 0) + Number(line.quantity || 0));
+                const giList = eligibleLinesByGi.get(giId) || [];
+                giList.push(line);
+                eligibleLinesByGi.set(giId, giList);
+                continue;
+            }
             const batch = batchMap.get(batchId);
             if (!batch) {
                 if (!skippedSet.has(batchId)) {
@@ -1598,6 +1632,36 @@ async function executeCancelSaleTx(store, caller, rawData) {
                     balanceAfter: runningBalance,
                     referenceType: 'sale_cancel',
                     referenceId: sale.saleId || parsed.saleId,
+                    createdByUid: caller.uid,
+                    createdAt: nowFs,
+                });
+            }
+        }
+        for (const [giId, totalRestoreQty] of restoreQtyByGi.entries()) {
+            const gi = generalItemMap.get(giId);
+            const startQ = typeof gi.currentStockQty === 'number' ? Math.max(0, gi.currentStockQty) : 0;
+            const finalQ = Math.min(1000000, startQ + totalRestoreQty);
+            tx.update(store.collection('generalItems').doc(giId), {
+                currentStockQty: finalQ,
+                updatedAt: nowFs,
+            });
+            restoredBatches.push(`GI_${giId}`);
+            let runningBalance = startQ;
+            const linesForGi = eligibleLinesByGi.get(giId) || [];
+            for (const line of linesForGi) {
+                runningBalance = Math.min(1000000, runningBalance + Number(line.quantity || 0));
+                const giMvRef = store.collection('generalItemMovements').doc();
+                tx.set(giMvRef, {
+                    movementId: giMvRef.id,
+                    pharmacyId,
+                    branchId: gi.branchId || sale.branchId || null,
+                    itemId: giId,
+                    itemNameSnapshot: String(gi.name || '').slice(0, 160),
+                    type: 'sale_cancel_in',
+                    quantityDelta: Number(line.quantity || 0),
+                    balanceAfter: runningBalance,
+                    referenceId: sale.saleId || parsed.saleId,
+                    reason: parsed.reason,
                     createdByUid: caller.uid,
                     createdAt: nowFs,
                 });

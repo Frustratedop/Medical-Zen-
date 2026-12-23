@@ -203,7 +203,7 @@ export const ScheduleHRegisterPanel: React.FC<ScheduleHRegisterPanelProps> = ({
                 key={p}
                 type="button"
                 onClick={() => setPreset(p)}
-                className={`px-2.5 py-1.5 rounded-lg font-semibold transition ${
+                className={`px-2.5 py-1.5 rounded-lg font-semibold transition min-h-[36px] ${
                   preset === p ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
@@ -212,13 +212,13 @@ export const ScheduleHRegisterPanel: React.FC<ScheduleHRegisterPanelProps> = ({
             ))}
           </div>
           {preset === 'custom' && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <input
                 type="date"
                 aria-label="Schedule H start date"
                 value={customStart}
                 onChange={(e) => setCustomStart(e.target.value)}
-                className="p-1.5 bg-slate-50 border border-slate-300 rounded-lg font-mono"
+                className="p-1.5 bg-slate-50 border border-slate-300 rounded-lg font-mono min-h-[36px]"
               />
               <span>to</span>
               <input
@@ -226,7 +226,7 @@ export const ScheduleHRegisterPanel: React.FC<ScheduleHRegisterPanelProps> = ({
                 aria-label="Schedule H end date"
                 value={customEnd}
                 onChange={(e) => setCustomEnd(e.target.value)}
-                className="p-1.5 bg-slate-50 border border-slate-300 rounded-lg font-mono"
+                className="p-1.5 bg-slate-50 border border-slate-300 rounded-lg font-mono min-h-[36px]"
               />
             </div>
           )}
@@ -235,7 +235,7 @@ export const ScheduleHRegisterPanel: React.FC<ScheduleHRegisterPanelProps> = ({
               aria-label="Filter Schedule H register by branch"
               value={localBranchFilter}
               onChange={(e) => setLocalBranchFilter(e.target.value)}
-              className="p-1.5 bg-slate-50 border border-slate-300 rounded-lg font-medium ml-auto"
+              className="p-1.5 bg-slate-50 border border-slate-300 rounded-lg font-medium ml-auto min-h-[36px] max-w-[220px] truncate"
             >
               <option value="ALL">All Branches</option>
               {branches.map((b) => (

@@ -342,3 +342,20 @@ test('assertPharmacyOwnerRecord rejects legacy staff roles and ownerUid/ownerEma
   assert.equal(ok.member.role, 'owner');
 });
 
+
+test('Paid plans require a membership expiry and trial records cannot borrow paid grace', () => {
+  const now = Date.UTC(2026, 6, 1);
+  const past = new Date(now - 1000).toISOString();
+  const future = new Date(now + 60000).toISOString();
+  assert.equal(evaluateSubscriptionRecord({
+    subscriptionStatus: 'active', trialEndsAt: future,
+  }, now).blockCode, 'subscription_record_invalid');
+  assert.equal(evaluateSubscriptionRecord({
+    subscriptionStatus: 'trial', trialEndsAt: past, gracePeriodEndsAt: future,
+  }, now).isOperational, false);
+  assert.equal(evaluateSubscriptionRecord({
+    subscriptionStatus: 'active', membershipExpiresAt: past, gracePeriodEndsAt: future,
+  }, now).isOperational, true);
+});
+
+

@@ -9,7 +9,7 @@ export const LandingPricing: React.FC<LandingPricingProps> = ({ onGetStarted }) 
   const plans = [
     {
       name: 'Starter',
-      price: '₹299',
+      price: '₹399',
       period: '/ month',
       description: 'Ideal for single independent retail medical stores starting out with cloud billing.',
       features: [
@@ -24,7 +24,7 @@ export const LandingPricing: React.FC<LandingPricingProps> = ({ onGetStarted }) 
     },
     {
       name: 'Professional',
-      price: '₹499',
+      price: '₹999',
       period: '/ month',
       description: 'For busy pharmacies needing advanced GST reporting, Udhaar credit ledger, and inventory ERP.',
       features: [

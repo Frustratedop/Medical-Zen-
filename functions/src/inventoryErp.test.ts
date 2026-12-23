@@ -241,6 +241,7 @@ function seedBasePharmacy(store: ErpTestStore) {
     nextPurchaseOrderSeq: 1,
     nextTransferSeq: 1,
     subscriptionStatus: 'active',
+    membershipExpiresAt: '2030-01-01T00:00:00.000Z',
   });
   store.seed('settings', 'ph_1', {
     pharmacyId: 'ph_1',
@@ -859,7 +860,7 @@ test('stock adjustment request workflow auto-generates ID, approves atomically, 
   );
   assert.equal(direct.quantityDelta, -2);
   const directRec = store.getRaw('inventoryAdjustments', direct.adjustmentId);
-  assert.match(String(directRec?.referenceDocument || ''), /^ADJ-/);
+  assert.match(String(directRec?.referenceDocument || ''), /^ADJ-\d{8}-[A-Z0-9]{6}$/);
 
   // 2. Create pending request (auto-generates ID & referenceNumber)
   const created = await executeCreateStockAdjustmentRequestTx(
@@ -879,7 +880,7 @@ test('stock adjustment request workflow auto-generates ID, approves atomically, 
   assert.equal(created.status, 'pending');
   assert.equal(created.currentQuantitySnapshot, 48);
   assert.equal(created.quantityDelta, -8);
-  assert.match(created.requestNumber, /^ADJ-/);
+  assert.match(created.requestNumber, /^ADJ-\d{8}-[A-Z0-9]{6}$/);
   assert.equal(store.getRaw('batches', 'batch_main_1')?.quantityOnHand, 48);
 
   // Replay is idempotent

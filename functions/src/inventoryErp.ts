@@ -467,7 +467,7 @@ export async function executeAdjustInventoryStockTx(
     const prodName = prodSnap?.exists ? String(prodSnap.data()?.name || batchData.productId) : String(batchData.productId);
     const cleanRefDoc =
       parsed.referenceDocument?.trim() ||
-      `ADJ-${getKolkataDateStr().replace(/-/g, '')}-${hashKey(parsed.idempotencyKey).slice(0, 6).toUpperCase()}`;
+      `ADJ-${getKolkataDateStr(store.nowMs()).replace(/-/g, '')}-${hashKey(parsed.idempotencyKey).slice(0, 6).toUpperCase()}`;
 
     tx.update(batchRef, {
       quantityOnHand: parsed.adjustedQuantity,
@@ -713,7 +713,7 @@ export async function executeCreateStockAdjustmentRequestTx(
     }
 
     const nowFs = store.serverTimestamp();
-    const requestNumber = `ADJ-${getKolkataDateStr().replace(/-/g, '')}-${hashKey(requestId)
+    const requestNumber = `ADJ-${getKolkataDateStr(store.nowMs()).replace(/-/g, '')}-${hashKey(requestId)
       .slice(0, 6)
       .toUpperCase()}`;
     const productNameSnapshot = prodSnap?.exists

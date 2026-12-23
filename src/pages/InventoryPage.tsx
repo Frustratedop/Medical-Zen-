@@ -146,12 +146,22 @@ export const InventoryPage: React.FC = () => {
   const [cabinetError, setCabinetError] = useState<string | null>(null);
 
   // Modal states
-  const [isFormOpen, setIsFormOpen] = useState(
-    searchParams.get('new') === 'true' && initialTab !== 'general'
-  );
-  const [isGeneralModalOpen, setIsGeneralModalOpen] = useState(
-    searchParams.get('new') === 'true' && initialTab === 'general'
-  );
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [isGeneralModalOpen, setIsGeneralModalOpen] = useState(false);
+  const [generalListVersion, setGeneralListVersion] = useState(0);
+  const switchTab = (tab: typeof activeTab) => {
+    setActiveTab(tab);
+    setSearchParams({ tab }, { replace: true });
+  };
+
+  useEffect(() => {
+    if (searchParams.get('new') !== 'true') return;
+    if (initialTab === 'general') setIsGeneralModalOpen(true);
+    else setIsFormOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete('new');
+    setSearchParams(next, { replace: true });
+  }, [initialTab, searchParams, setSearchParams]);
   const [editingGeneralItem, setEditingGeneralItem] = useState<GeneralItem | null>(null);
   const [isCategoriesModalOpen, setIsCategoriesModalOpen] = useState(false);
   const [generalStockModal, setGeneralStockModal] = useState<{
@@ -617,6 +627,10 @@ export const InventoryPage: React.FC = () => {
         supplierName: payload.supplierName,
         notes: payload.notes,
       });
+      // Reveal the saved item even if another tab or a previous filter was active.
+      setGeneralSearchQuery('');
+      setGeneralListVersion((n) => n + 1);
+      switchTab('general');
       setNotification(
         res.idempotentReplay
           ? `"${payload.name}" was already saved (duplicate prevented).`
@@ -856,7 +870,7 @@ export const InventoryPage: React.FC = () => {
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar border-b border-slate-200 pb-3">
         <button
           type="button"
-          onClick={() => setActiveTab('pharmacy')}
+          onClick={() => switchTab('pharmacy')}
           className={`px-4 py-2 rounded-xl text-xs font-semibold transition min-h-[44px] whitespace-nowrap shrink-0 ${
             activeTab === 'pharmacy'
               ? 'bg-slate-900 text-white'
@@ -867,7 +881,7 @@ export const InventoryPage: React.FC = () => {
         </button>
         <button
           type="button"
-          onClick={() => setActiveTab('general')}
+          onClick={() => switchTab('general')}
           className={`px-4 py-2 rounded-xl text-xs font-semibold transition min-h-[44px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
             activeTab === 'general'
               ? 'bg-slate-900 text-white'
@@ -879,7 +893,7 @@ export const InventoryPage: React.FC = () => {
         </button>
         <button
           type="button"
-          onClick={() => setActiveTab('batches')}
+          onClick={() => switchTab('batches')}
           className={`px-4 py-2 rounded-xl text-xs font-semibold transition min-h-[44px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
             activeTab === 'batches'
               ? 'bg-slate-900 text-white'
@@ -896,7 +910,7 @@ export const InventoryPage: React.FC = () => {
         </button>
         <button
           type="button"
-          onClick={() => setActiveTab('transfers')}
+          onClick={() => switchTab('transfers')}
           className={`px-4 py-2 rounded-xl text-xs font-semibold transition min-h-[44px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
             activeTab === 'transfers'
               ? 'bg-slate-900 text-white'
@@ -908,7 +922,7 @@ export const InventoryPage: React.FC = () => {
         </button>
         <button
           type="button"
-          onClick={() => setActiveTab('cabinet')}
+          onClick={() => switchTab('cabinet')}
           className={`px-4 py-2 rounded-xl text-xs font-semibold transition min-h-[44px] whitespace-nowrap shrink-0 ${
             activeTab === 'cabinet'
               ? 'bg-slate-900 text-white'
@@ -921,6 +935,7 @@ export const InventoryPage: React.FC = () => {
 
       {activeTab === 'general' ? (
         <GeneralItemsTab
+          key={generalListVersion}
           items={generalItems}
           categories={generalCategories}
           currentRole={currentRole}
@@ -1906,20 +1921,23 @@ export const InventoryPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
           <div className="flex items-center p-1 bg-slate-100 rounded-lg text-xs font-medium">
             <button
+              type="button"
               onClick={() => setStatusFilter('active')}
-              className={`px-3 py-1 rounded-md transition ${statusFilter === 'active' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}
+              className={`px-3 py-1.5 rounded-md transition min-h-[34px] ${statusFilter === 'active' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}
             >
               Active
             </button>
             <button
+              type="button"
               onClick={() => setStatusFilter('archived')}
-              className={`px-3 py-1 rounded-md transition ${statusFilter === 'archived' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}
+              className={`px-3 py-1.5 rounded-md transition min-h-[34px] ${statusFilter === 'archived' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}
             >
               Archived
             </button>
             <button
+              type="button"
               onClick={() => setStatusFilter('all')}
-              className={`px-3 py-1 rounded-md transition ${statusFilter === 'all' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}
+              className={`px-3 py-1.5 rounded-md transition min-h-[34px] ${statusFilter === 'all' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}
             >
               All
             </button>
@@ -1927,14 +1945,16 @@ export const InventoryPage: React.FC = () => {
 
           <div className="flex items-center p-1 bg-slate-100 rounded-lg text-xs font-medium">
             <button
+              type="button"
               onClick={() => setVerifiedFilter('all')}
-              className={`px-3 py-1 rounded-md transition ${verifiedFilter === 'all' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}
+              className={`px-3 py-1.5 rounded-md transition min-h-[34px] ${verifiedFilter === 'all' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}
             >
               All Barcodes
             </button>
             <button
+              type="button"
               onClick={() => setVerifiedFilter('verified')}
-              className={`px-3 py-1 rounded-md transition ${verifiedFilter === 'verified' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}
+              className={`px-3 py-1.5 rounded-md transition min-h-[34px] ${verifiedFilter === 'verified' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}
             >
               Verified Only
             </button>
@@ -1948,7 +1968,7 @@ export const InventoryPage: React.FC = () => {
           <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs text-slate-500 space-y-2.5">
             <Package className="w-8 h-8 mx-auto text-slate-300" />
             <p className="font-semibold text-slate-700">
-              {products.length === 0 ? 'No products in inventory yet' : 'No medicines match your filters'}
+              {medicineProducts.length === 0 ? 'No medicines in the pharmacy catalogue yet' : 'No medicines match your filters'}
             </p>
             {products.length === 0 && (
               <button
@@ -2095,7 +2115,7 @@ export const InventoryPage: React.FC = () => {
                   <td colSpan={7} className="py-12 text-center text-slate-500">
                     <Package className="w-8 h-8 mx-auto mb-2 text-slate-300" />
                     <p className="font-semibold text-slate-700">
-                      {products.length === 0 ? 'No products in inventory yet' : 'No medicines match your filters'}
+                      {medicineProducts.length === 0 ? 'No medicines in the pharmacy catalogue yet' : 'No medicines match your filters'}
                     </p>
                     {products.length === 0 && (
                       <button
@@ -2200,7 +2220,7 @@ export const InventoryPage: React.FC = () => {
                               })
                             }
                             aria-label={`Movement timeline for ${p.name}`}
-                            className="p-1.5 text-slate-500 hover:text-teal-700 rounded-lg hover:bg-slate-100"
+                            className="min-w-[34px] min-h-[34px] flex items-center justify-center text-slate-500 hover:text-teal-700 rounded-lg hover:bg-slate-100"
                             title="Movement Timeline"
                           >
                             <History className="w-4 h-4" />
@@ -2211,7 +2231,7 @@ export const InventoryPage: React.FC = () => {
                                 type="button"
                                 onClick={() => setPackModalProduct(p)}
                                 aria-label={`Confirm packaging for ${p.name}`}
-                                className="px-2 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 inline-flex items-center gap-1"
+                                className="px-2.5 py-1.5 min-h-[34px] text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 inline-flex items-center gap-1"
                                 title="Confirm Packaging & Reorder Levels"
                               >
                                 <Layers className="w-3.5 h-3.5 text-teal-700" />
@@ -2221,7 +2241,7 @@ export const InventoryPage: React.FC = () => {
                                 type="button"
                                 onClick={() => setAssistProduct(p)}
                                 aria-label={`Check missing fields and AI catalogue assist for ${p.name}`}
-                                className="px-2 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 inline-flex items-center gap-1"
+                                className="px-2.5 py-1.5 min-h-[34px] text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 inline-flex items-center gap-1"
                                 title="Catalogue Completeness & AI Assist"
                               >
                                 <Sparkles className="w-3.5 h-3.5 text-teal-700" />
@@ -2234,7 +2254,7 @@ export const InventoryPage: React.FC = () => {
                                   setIsScannerOpen(true);
                                 }}
                                 aria-label={`Link barcode for ${p.name}`}
-                                className="p-1.5 text-slate-500 hover:text-teal-700 rounded-lg hover:bg-slate-100"
+                                className="min-w-[34px] min-h-[34px] flex items-center justify-center text-slate-500 hover:text-teal-700 rounded-lg hover:bg-slate-100"
                                 title="Link Barcode"
                               >
                                 <ScanBarcode className="w-4 h-4" />
@@ -2244,7 +2264,7 @@ export const InventoryPage: React.FC = () => {
                                   type="button"
                                   onClick={() => openPriceModalForProduct(p)}
                                   aria-label={`Edit prices for ${p.name}`}
-                                  className="px-2 py-1 text-[11px] font-semibold rounded-lg border border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100 inline-flex items-center gap-1"
+                                  className="px-2.5 py-1.5 min-h-[34px] text-[11px] font-semibold rounded-lg border border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100 inline-flex items-center gap-1"
                                   title="Owner-only: Edit Selling Price & MRP"
                                 >
                                   <IndianRupee className="w-3.5 h-3.5" />
@@ -2255,7 +2275,7 @@ export const InventoryPage: React.FC = () => {
                                 type="button"
                                 onClick={() => openEditForm(p)}
                                 aria-label={`Edit ${p.name}`}
-                                className="p-1.5 text-slate-500 hover:text-teal-700 rounded-lg hover:bg-slate-100"
+                                className="min-w-[34px] min-h-[34px] flex items-center justify-center text-slate-500 hover:text-teal-700 rounded-lg hover:bg-slate-100"
                                 title="Edit Medicine"
                               >
                                 <Edit2 className="w-4 h-4" />
@@ -2265,7 +2285,7 @@ export const InventoryPage: React.FC = () => {
                                   type="button"
                                   onClick={() => setArchiveConfirmProduct(p)}
                                   aria-label={`Archive ${p.name}`}
-                                  className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-slate-100"
+                                  className="min-w-[34px] min-h-[34px] flex items-center justify-center text-slate-400 hover:text-red-600 rounded-lg hover:bg-slate-100"
                                   title="Archive Medicine"
                                 >
                                   <Archive className="w-4 h-4" />
@@ -2317,13 +2337,7 @@ export const InventoryPage: React.FC = () => {
               </button>
             </div>
 
-            <form onSubmit={handleSaveProduct} className="p-5 space-y-4 overflow-y-auto flex-1 text-xs">
-              {formError && (
-                <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 shrink-0" />
-                  <span>{formError}</span>
-                </div>
-              )}
+            <form noValidate onSubmit={handleSaveProduct} className="p-5 space-y-4 overflow-y-auto flex-1 text-xs">
 
               {editingProduct && (
                 <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-800 font-medium">
@@ -2550,6 +2564,13 @@ export const InventoryPage: React.FC = () => {
                   <strong>Schedule H Drug:</strong> Requires doctor's prescriber name and registration number at checkout.
                 </label>
               </div>
+
+              {formError && (
+                <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{formError}</span>
+                </div>
+              )}
 
               <div className="flex gap-3 pt-3">
                 <button
@@ -2973,24 +2994,19 @@ export const InventoryPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setGeneralPriceTarget(null)}
-                className="p-2 rounded-xl hover:bg-amber-100 text-slate-600"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center p-2 rounded-xl hover:bg-amber-100 text-slate-600"
                 aria-label="Close pricing modal"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleSaveGeneralPrice} className="p-5 space-y-4">
+            <form noValidate onSubmit={handleSaveGeneralPrice} className="p-5 space-y-4">
               <div className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between">
                 <span className="text-slate-600">Purchase Cost</span>
                 <span className="font-bold text-slate-900 tabular-nums">
                   {formatPaise(generalPriceTarget.purchaseCostPaise)}
                 </span>
               </div>
-              {giPriceError && (
-                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 font-medium">
-                  {giPriceError}
-                </div>
-              )}
               <div className="grid grid-cols-2 gap-3">
                 <label className="block space-y-1">
                   <span className="text-xs font-semibold text-slate-700">Selling Price (₹) *</span>
@@ -3030,6 +3046,11 @@ export const InventoryPage: React.FC = () => {
                   <option value={18}>18%</option>
                 </select>
               </label>
+              {giPriceError && (
+                <div role="alert" className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 font-medium">
+                  {giPriceError}
+                </div>
+              )}
               <div className="flex items-center gap-2.5 pt-2">
                 <button
                   type="button"

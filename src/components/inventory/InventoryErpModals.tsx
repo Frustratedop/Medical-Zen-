@@ -207,18 +207,11 @@ export const ConfirmPackagingModal: React.FC<ConfirmPackagingModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 max-h-[82vh] overflow-y-auto text-xs">
+        <form onSubmit={handleSubmit} noValidate className="p-5 space-y-4 max-h-[82vh] overflow-y-auto text-xs">
           <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900">
             Pack conversions are never inferred automatically from generic catalogue text (currently{' '}
             <span className="font-semibold">{product.packSize || 'unspecified'}</span>). Confirm exact base-unit conversions for this stocked product.
           </div>
-
-          {error && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
@@ -273,7 +266,7 @@ export const ConfirmPackagingModal: React.FC<ConfirmPackagingModalProps> = ({
               <button
                 type="button"
                 onClick={handleAddRow}
-                className="px-2.5 py-1.5 rounded-lg border border-teal-700 text-teal-800 bg-teal-50 hover:bg-teal-100 font-semibold inline-flex items-center gap-1"
+                className="px-3 py-1.5 rounded-lg border border-teal-700 text-teal-800 bg-teal-50 hover:bg-teal-100 font-semibold inline-flex items-center gap-1 min-h-[34px]"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add Unit</span>
@@ -399,6 +392,13 @@ export const ConfirmPackagingModal: React.FC<ConfirmPackagingModalProps> = ({
             ))}
           </div>
 
+          {error && (
+            <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
           <div className="flex gap-3 pt-2">
             <button
               type="button"
@@ -513,7 +513,7 @@ export const StockAdjustmentModal: React.FC<StockAdjustmentModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto flex-1 text-xs">
+        <form onSubmit={handleSubmit} noValidate className="p-5 space-y-4 overflow-y-auto flex-1 text-xs">
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-3">
             <div>
               <div className="font-bold text-slate-900">{product?.name || batch.productId}</div>
@@ -532,13 +532,6 @@ export const StockAdjustmentModal: React.FC<StockAdjustmentModalProps> = ({
           <div className="p-2.5 bg-teal-50 border border-teal-200 rounded-xl text-[11px] text-teal-900">
             A unique adjustment request ID is generated automatically and queued for Pharmacy Owner authorization before stock balances change.
           </div>
-
-          {error && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
 
           <div>
             <label htmlFor="adj-reason" className="block font-semibold text-slate-700 mb-1">
@@ -626,6 +619,13 @@ export const StockAdjustmentModal: React.FC<StockAdjustmentModalProps> = ({
               className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white"
             />
           </div>
+
+          {error && (
+            <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
 
           <div className="flex gap-3 pt-2">
             <button
@@ -785,7 +785,7 @@ export const StockAdjustmentAuthorizationModal: React.FC<
           </div>
 
           {error && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 flex items-center gap-2">
+            <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -928,7 +928,7 @@ export const StockAdjustmentAuthorizationModal: React.FC<
           )}
 
           {request.status === 'pending' && canAuthorize && rejectMode && (
-            <form onSubmit={handleReject} className="space-y-3 p-3.5 bg-red-50/70 border border-red-200 rounded-xl">
+            <form onSubmit={handleReject} noValidate className="space-y-3 p-3.5 bg-red-50/70 border border-red-200 rounded-xl">
               <div>
                 <label
                   htmlFor="adj-reject-reason"
@@ -1295,13 +1295,7 @@ export const DispatchTransferModal: React.FC<DispatchTransferModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto flex-1 text-xs">
-          {error && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
+        <form onSubmit={handleSubmit} noValidate className="p-5 space-y-4 overflow-y-auto flex-1 text-xs">
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -1425,7 +1419,7 @@ export const DispatchTransferModal: React.FC<DispatchTransferModalProps> = ({
                             setLines((prev) => prev.filter((x) => x.sourceBatchId !== l.sourceBatchId))
                           }
                           aria-label={`Remove ${prod?.name || l.productId} from transfer`}
-                          className="text-slate-400 hover:text-red-600"
+                          className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -1450,6 +1444,13 @@ export const DispatchTransferModal: React.FC<DispatchTransferModalProps> = ({
               className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white min-h-[42px]"
             />
           </div>
+
+          {error && (
+            <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
 
           <div className="flex gap-3 pt-2">
             <button
@@ -1550,19 +1551,12 @@ export const TransferActionModal: React.FC<TransferActionModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
+        <form onSubmit={handleSubmit} noValidate className="p-5 space-y-4 text-xs">
           <p className="text-slate-600">
             {mode === 'receive'
               ? `Confirm physical receipt at ${transfer.destBranchName}. Stock will be added to destination branch batches atomically.`
               : `Cancelling will return all dispatched quantities back to ${transfer.sourceBranchName} batches.`}
           </p>
-
-          {error && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
 
           <div>
             <label htmlFor="trf-action-input" className="block font-semibold text-slate-700 mb-1">
@@ -1582,6 +1576,13 @@ export const TransferActionModal: React.FC<TransferActionModalProps> = ({
               className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white min-h-[42px]"
             />
           </div>
+
+          {error && (
+            <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
 
           <div className="flex gap-2">
             <button

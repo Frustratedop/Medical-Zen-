@@ -193,16 +193,7 @@ export const GeneralStockModal: React.FC<GeneralStockModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs overflow-y-auto">
-          {error && (
-            <div
-              role="alert"
-              className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-800 font-medium flex items-start gap-2"
-            >
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
-              <span>{error}</span>
-            </div>
-          )}
+        <form onSubmit={handleSubmit} noValidate className="p-5 space-y-4 text-xs overflow-y-auto">
 
           <div>
             <label className="block font-semibold text-slate-700 mb-1" htmlFor="gs-qty">
@@ -322,6 +313,16 @@ export const GeneralStockModal: React.FC<GeneralStockModalProps> = ({
               className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-600"
             />
           </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-800 font-medium flex items-start gap-2"
+            >
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+              <span>{error}</span>
+            </div>
+          )}
 
           <div className="flex items-center justify-end gap-2 pt-2">
             <button

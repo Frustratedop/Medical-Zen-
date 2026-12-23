@@ -325,3 +325,26 @@ test('FirestoreRestMembershipResolver parses trusted membership, rejects mismatc
     { uid: 'u1', email: 'admin@test.com' }
   );
 });
+
+test('Admin status fails closed for incomplete configuration and missing admin records', async () => {
+  assert.equal(getPlatformOwnerConfig({}), null);
+  assert.equal(getPlatformOwnerConfig({ PLATFORM_OWNER_EMAIL: 'admin@example.test' }), null);
+  const config = { uid: 'verified_admin', email: 'admin@example.test' };
+  const identity = {
+    ...config, rawToken: 'unit-test-only', emailVerified: true, authTimeSec: 0,
+    issuedAtSec: 0, expiresAtSec: 1, signInProvider: 'google.com',
+  };
+  for (const fields of [
+    {}, { role: { stringValue: 'SUPER_ADMIN' } },
+    { email: { stringValue: config.email } },
+    { email: { stringValue: config.email }, role: { stringValue: 'owner' } },
+  ]) {
+    const resolver = new FirestoreRestMembershipResolver({
+      projectId: TEST_PROJECT_ID, databaseId: TEST_DB_ID,
+      getPlatformOwnerConfigFn: () => config,
+      fetchImpl: async () => new Response(JSON.stringify({ fields }), { status: 200 }),
+    });
+    assert.equal(await resolver.isPlatformAdmin(identity), false);
+  }
+});
+

@@ -401,14 +401,7 @@ export function evaluateSubscriptionRecord(
   const trialExp = inspectServerTimestamp(pharmacy.trialEndsAt);
   const graceExp = inspectServerTimestamp(pharmacy.gracePeriodEndsAt);
 
-  const primaryExp =
-    raw === 'trial'
-      ? membershipExp.isPresent
-        ? membershipExp
-        : trialExp
-      : membershipExp.isPresent
-      ? membershipExp
-      : trialExp;
+  const primaryExp = raw === 'trial' && !membershipExp.isPresent ? trialExp : membershipExp;
 
   const expiresAtIso = primaryExp.isValid ? primaryExp.iso : null;
   const graceEndsAtIso = graceExp.isValid ? graceExp.iso : null;
@@ -482,7 +475,7 @@ export function evaluateSubscriptionRecord(
   }
 
   const effectiveDeadlineMs =
-    graceExp.isValid && graceExp.millis !== null && graceExp.millis > primaryExp.millis
+    raw === 'active' && graceExp.isValid && graceExp.millis !== null && graceExp.millis > primaryExp.millis
       ? graceExp.millis
       : primaryExp.millis;
 

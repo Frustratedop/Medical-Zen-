@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { usePharmacy } from '../services/store.tsx';
 import {
   getKolkataDateRangeBounds,
@@ -93,7 +94,26 @@ export const ReportsPage: React.FC = () => {
     [stockMovements, generalItemMovements]
   );
 
-  const [activeTab, setActiveTab] = useState<ReportWorkspaceTab>('dashboard');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTabParam = searchParams.get('tab');
+  const validReportTabs: ReportWorkspaceTab[] = ['dashboard', 'retail_categories', 'pnl_cash', 'gst', 'schedule_h', 'operations'];
+  const [activeTab, setActiveTabState] = useState<ReportWorkspaceTab>(() =>
+    requestedTabParam && validReportTabs.includes(requestedTabParam as ReportWorkspaceTab)
+      ? (requestedTabParam as ReportWorkspaceTab)
+      : 'dashboard'
+  );
+  useEffect(() => {
+    if (requestedTabParam && validReportTabs.includes(requestedTabParam as ReportWorkspaceTab)) {
+      setActiveTabState(requestedTabParam as ReportWorkspaceTab);
+    }
+  }, [requestedTabParam]);
+  const setActiveTab = (tab: ReportWorkspaceTab) => {
+    setActiveTabState(tab);
+    const next = new URLSearchParams(searchParams);
+    if (tab === 'dashboard') next.delete('tab');
+    else next.set('tab', tab);
+    setSearchParams(next, { replace: true });
+  };
   const [datePreset, setDatePreset] = useState<ReportDatePreset>('month');
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
@@ -142,15 +162,15 @@ export const ReportsPage: React.FC = () => {
         defaultBranchId,
       }),
     [
-      products,
-      batches,
+      allProducts,
+      allBatches,
       sales,
       purchases,
       customers,
       customerPayments,
       suppliers,
       returns,
-      stockMovements,
+      allMovements,
       operatingExpenses,
       dateBounds,
       branchFilterId,
@@ -163,13 +183,13 @@ export const ReportsPage: React.FC = () => {
       buildBusinessInsightsReport({
         branchLabel,
         rangeLabel,
-        products,
-        batches,
+        products: allProducts,
+        batches: allBatches,
         sales,
         purchases,
         suppliers,
         returns,
-        stockMovements,
+        stockMovements: allMovements,
         todaySalesPaise: dashboardMetrics.todaySalesPaise,
         periodNetSalesInclTaxPaise: dashboardMetrics.periodNetSalesInclTaxPaise,
         grossMarginPercent: dashboardMetrics.grossMarginPercent,
@@ -179,13 +199,13 @@ export const ReportsPage: React.FC = () => {
     [
       branchLabel,
       rangeLabel,
-      products,
-      batches,
+      allProducts,
+      allBatches,
       sales,
       purchases,
       suppliers,
       returns,
-      stockMovements,
+      allMovements,
       dashboardMetrics.todaySalesPaise,
       dashboardMetrics.periodNetSalesInclTaxPaise,
       dashboardMetrics.grossMarginPercent,
@@ -199,7 +219,7 @@ export const ReportsPage: React.FC = () => {
       buildGstComplianceReport({
         pharmacy: currentPharmacy,
         settings: pharmacySettings,
-        products,
+        products: allProducts,
         sales,
         purchases,
         returns,
@@ -214,7 +234,7 @@ export const ReportsPage: React.FC = () => {
     [
       currentPharmacy,
       pharmacySettings,
-      products,
+      allProducts,
       sales,
       purchases,
       returns,
@@ -323,15 +343,15 @@ export const ReportsPage: React.FC = () => {
       buildBranchComparisonReport({
         branches,
         defaultBranchId,
-        products,
-        batches,
+        products: allProducts,
+        batches: allBatches,
         sales,
         purchases,
         customers,
         customerPayments,
         suppliers,
         returns,
-        stockMovements,
+        stockMovements: allMovements,
         operatingExpenses,
         startMs: dateBounds.startMs,
         endMs: dateBounds.endMs,
@@ -340,15 +360,15 @@ export const ReportsPage: React.FC = () => {
     [
       branches,
       defaultBranchId,
-      products,
-      batches,
+      allProducts,
+      allBatches,
       sales,
       purchases,
       customers,
       customerPayments,
       suppliers,
       returns,
-      stockMovements,
+      allMovements,
       operatingExpenses,
       dateBounds,
     ]
@@ -467,7 +487,7 @@ export const ReportsPage: React.FC = () => {
               key={p.id}
               type="button"
               onClick={() => setDatePreset(p.id)}
-              className={`px-3 py-1.5 rounded-xl font-semibold transition ${
+              className={`px-3 py-1.5 rounded-xl font-semibold transition min-h-[36px] ${
                 datePreset === p.id
                   ? 'bg-teal-700 text-white'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -479,13 +499,13 @@ export const ReportsPage: React.FC = () => {
         </div>
 
         {datePreset === 'custom' && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <input
               type="date"
               aria-label="Report start date (IST)"
               value={customStart}
               onChange={(e) => setCustomStart(e.target.value)}
-              className="p-1.5 bg-slate-50 border border-slate-300 rounded-lg font-mono text-xs"
+              className="p-1.5 bg-slate-50 border border-slate-300 rounded-lg font-mono text-xs min-h-[36px]"
             />
             <span className="text-slate-400">to</span>
             <input
@@ -493,18 +513,18 @@ export const ReportsPage: React.FC = () => {
               aria-label="Report end date (IST)"
               value={customEnd}
               onChange={(e) => setCustomEnd(e.target.value)}
-              className="p-1.5 bg-slate-50 border border-slate-300 rounded-lg font-mono text-xs"
+              className="p-1.5 bg-slate-50 border border-slate-300 rounded-lg font-mono text-xs min-h-[36px]"
             />
           </div>
         )}
 
-        <div className="flex items-center gap-2 ml-auto">
-          <MapPin className="w-3.5 h-3.5 text-teal-700" />
+        <div className="flex items-center gap-2 ml-auto max-w-full">
+          <MapPin className="w-3.5 h-3.5 text-teal-700 shrink-0" />
           <select
             aria-label="Report branch scope"
             value={branchFilterId}
             onChange={(e) => setBranchFilterId(e.target.value)}
-            className="p-1.5 bg-slate-50 border border-slate-300 rounded-xl font-semibold text-slate-800 text-xs"
+            className="p-1.5 bg-slate-50 border border-slate-300 rounded-xl font-semibold text-slate-800 text-xs min-h-[36px] max-w-[220px] truncate"
           >
             <option value="ALL">All Branches (Consolidated)</option>
             {branches.map((b) => (
@@ -685,13 +705,13 @@ export const ReportsPage: React.FC = () => {
           rangeLabel={rangeLabel}
           branchFilterId={branchFilterId}
           defaultBranchId={defaultBranchId}
-          products={products}
-          batches={batches}
+          products={allProducts}
+          batches={allBatches}
           sales={sales}
           purchases={purchases}
           suppliers={suppliers}
           returns={scopedReturns}
-          stockMovements={stockMovements}
+          stockMovements={allMovements}
           inventoryAdjustments={inventoryAdjustments}
           customerLedgerReport={customerLedgerReport}
           supplierAnalytics={supplierAnalytics}

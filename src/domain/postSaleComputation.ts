@@ -586,6 +586,13 @@ export function computePostSaleTransactionPlan(params: {
     const prevInvoices =
       typeof customer.totalInvoicesCount === 'number' ? customer.totalInvoicesCount : 0;
 
+    if (paymentSummary.creditDuePaise > 0 && customer.udhaarEnabled === false) {
+      throw new BackendCallError(
+        'failed-precondition',
+        'Udhaar (credit) is disabled for this customer. Enable it in Customers before selling on credit.'
+      );
+    }
+
     if (
       paymentSummary.creditDuePaise > 0 &&
       typeof customer.creditLimitPaise === 'number' &&

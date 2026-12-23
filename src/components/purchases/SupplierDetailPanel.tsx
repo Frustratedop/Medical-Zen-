@@ -335,7 +335,7 @@ export const SupplierDetailPanel: React.FC<SupplierDetailPanelProps> = ({
       </div>
 
       {/* Sub-view Switcher */}
-      <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl w-fit">
+      <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl w-fit max-w-full overflow-x-auto no-scrollbar">
         {(
           [
             { id: 'ledger', label: `Append-Only Ledger (${sortedLedger.length})` },

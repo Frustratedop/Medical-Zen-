@@ -93,7 +93,7 @@ export const DesktopSidebar: React.FC = () => {
       )}
 
       {/* Navigation Links */}
-      <nav aria-label="Primary navigation" className="flex-1 overflow-y-auto px-2 lg:px-3 py-3 space-y-5">
+      <nav aria-label="Primary navigation" className="flex-1 overflow-y-auto px-2 lg:px-3 py-2 lg:py-3 space-y-2.5 lg:space-y-4">
         {groups.map((grp) => (
           <div key={grp.group} className="space-y-1">
             <div className="hidden lg:block px-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -107,14 +107,14 @@ export const DesktopSidebar: React.FC = () => {
                   end={item.end}
                   title={t(item.labelKey)}
                   className={({ isActive }) =>
-                    `relative flex flex-col lg:flex-row items-center lg:justify-between justify-center gap-1 lg:gap-2.5 px-1.5 lg:px-3 py-2 rounded-xl transition min-h-[44px] ${
+                    `relative flex flex-col lg:flex-row items-center lg:justify-between justify-center gap-0.5 lg:gap-2.5 px-1.5 lg:px-3 py-1.5 lg:py-2 rounded-xl transition min-h-[38px] lg:min-h-[44px] ${
                       isActive
                         ? 'bg-teal-50 text-teal-800 font-semibold border border-teal-200/80'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 border border-transparent'
                     }`
                   }
                 >
-                  <div className="flex flex-col lg:flex-row items-center gap-1 lg:gap-2.5 min-w-0">
+                  <div className="flex flex-col lg:flex-row items-center gap-0.5 lg:gap-2.5 min-w-0">
                     <NavDestinationIcon id={item.id} className="w-[18px] h-[18px] shrink-0" />
                     <span className="text-[10px] lg:text-[13px] leading-tight truncate max-w-[64px] lg:max-w-none">
                       <span className="lg:hidden">
@@ -136,7 +136,7 @@ export const DesktopSidebar: React.FC = () => {
       </nav>
 
       {/* Account & Role Footer */}
-      <div className="p-2.5 lg:p-3 border-t border-slate-200 space-y-2 shrink-0 bg-slate-50/70">
+      <div className="p-2 lg:p-3 border-t border-slate-200 space-y-2 shrink-0 bg-slate-50">
         {currentRole && (
           <div className="hidden lg:flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 capitalize">
             <span className="flex items-center gap-1.5">

@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { usePharmacy } from '../services/store.tsx';
 import {
   Sale,
@@ -53,7 +54,6 @@ import {
   ShieldCheck,
   AlertTriangle,
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
 
 function getSalePaymentStatus(s: Sale): PaymentStatus {
   if (s.status === 'cancelled') return 'cancelled';
@@ -99,7 +99,23 @@ export const SalesPage: React.FC = () => {
     onExportPdf?: () => void;
   } | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'invoices' | 'customers' | 'returns'>('invoices');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const [activeTab, setActiveTabState] = useState<'invoices' | 'customers' | 'returns'>(() =>
+    requestedTab === 'customers' || requestedTab === 'returns' ? requestedTab : 'invoices'
+  );
+  useEffect(() => {
+    if (requestedTab === 'customers' || requestedTab === 'returns' || requestedTab === 'invoices') {
+      setActiveTabState(requestedTab);
+    }
+  }, [requestedTab]);
+  const setActiveTab = (tab: 'invoices' | 'customers' | 'returns') => {
+    setActiveTabState(tab);
+    const next = new URLSearchParams(searchParams);
+    if (tab === 'invoices') next.delete('tab');
+    else next.set('tab', tab);
+    setSearchParams(next, { replace: true });
+  };
   const [searchInvoice, setSearchInvoice] = useState('');
   const [paymentFilter, setPaymentFilter] = useState<'all' | PaymentMode>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | PaymentStatus>('all');
@@ -379,6 +395,20 @@ export const SalesPage: React.FC = () => {
     setIsCustomerModalOpen(true);
   };
 
+  useEffect(() => {
+    if (activeTab !== 'customers' || searchParams.get('new') !== 'true') return;
+    openAddCustomerModal();
+    const next = new URLSearchParams(searchParams);
+    next.delete('new');
+    setSearchParams(next, { replace: true });
+  }, [activeTab, searchParams, setSearchParams]);
+
+  const customerAlert = React.useRef<HTMLDivElement>(null);
+  const reportCustomerError = (message: string) => {
+    setCustError(message);
+    requestAnimationFrame(() => customerAlert.current?.focus());
+  };
+
   const openEditCustomerModal = (c: Customer) => {
     setEditingCustomerId(c.customerId);
     setCustName(c.name);
@@ -401,10 +431,11 @@ export const SalesPage: React.FC = () => {
 
   const handleSaveCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingCust) return;
     setCustError(null);
     const normalised = normaliseIndianPhone(custPhone);
     if (custName.trim().length < 2 || !normalised) {
-      setCustError('Enter a valid customer name and 10-digit Indian mobile number.');
+      reportCustomerError('Enter a valid customer name and 10-digit Indian mobile number.');
       return;
     }
 
@@ -416,7 +447,7 @@ export const SalesPage: React.FC = () => {
         try {
           creditLimitPaise = parseRupeesToPaise(custCreditLimitRupees);
         } catch {
-          setCustError('Enter a valid credit limit amount.');
+          reportCustomerError('Enter a valid credit limit amount.');
           return;
         }
       }
@@ -428,11 +459,11 @@ export const SalesPage: React.FC = () => {
         creditPeriodDays = null;
       } else {
         const parsedDays = Number(custCreditPeriodDays);
-        if (!Number.isFinite(parsedDays) || parsedDays < 0 || parsedDays > 365) {
-          setCustError('Credit period must be between 0 and 365 days.');
+        if (!Number.isInteger(parsedDays) || parsedDays < 0 || parsedDays > 365) {
+          reportCustomerError('Enter a whole number of days from 0 to 365.');
           return;
         }
-        creditPeriodDays = Math.round(parsedDays);
+        creditPeriodDays = parsedDays;
       }
     }
 
@@ -452,16 +483,18 @@ export const SalesPage: React.FC = () => {
         status: canManageCreditOrArchive ? custStatus : 'active',
       });
       setIsCustomerModalOpen(false);
+      setCustSearch('');
+      setCustStatusFilter('all');
       setSelectedCustomerId(res.customerId);
       setCustomerNotice(
         res.deduplicated
-          ? `Matched existing customer for ${normalised} — linked and updated without creating a duplicate.`
+          ? `Matched existing customer for ${normalised} — no duplicate was created.`
           : editingCustomerId
             ? `Updated profile for ${custName.trim()}.`
             : `Saved ${custName.trim()} to customer directory.`
       );
     } catch (err: any) {
-      setCustError(err?.message || 'Failed to save customer');
+      reportCustomerError(err?.message || 'Failed to save customer');
     } finally {
       setIsSavingCust(false);
     }
@@ -815,7 +848,7 @@ export const SalesPage: React.FC = () => {
                     key={m}
                     type="button"
                     onClick={() => setPaymentFilter(m)}
-                    className={`px-2 py-1 font-semibold uppercase rounded-md transition text-[11px] ${
+                    className={`px-2.5 py-1.5 font-semibold uppercase rounded-md transition text-[11px] min-h-[34px] ${
                       paymentFilter === m ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
                     }`}
                   >
@@ -831,7 +864,7 @@ export const SalesPage: React.FC = () => {
                     key={st}
                     type="button"
                     onClick={() => setStatusFilter(st)}
-                    className={`px-2 py-1 font-semibold capitalize rounded-md transition text-[11px] ${
+                    className={`px-2.5 py-1.5 font-semibold capitalize rounded-md transition text-[11px] min-h-[34px] ${
                       statusFilter === st ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
                     }`}
                   >
@@ -1238,6 +1271,8 @@ export const SalesPage: React.FC = () => {
                           setPayMode('cash');
                           setPayRef('');
                           setPayNotes('');
+                          setPayAllocationStrategy('fifo');
+                          setPaySelectedSaleIds([]);
                           setPayError(null);
                         }}
                         className="flex-1 min-h-[44px] px-3 py-2 bg-teal-700 text-white rounded-xl font-semibold inline-flex items-center justify-center gap-1.5"
@@ -1380,6 +1415,8 @@ export const SalesPage: React.FC = () => {
                                   setPayMode('cash');
                                   setPayRef('');
                                   setPayNotes('');
+                                  setPayAllocationStrategy('fifo');
+                                  setPaySelectedSaleIds([]);
                                   setPayError(null);
                                 }}
                                 className="px-2.5 py-1.5 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded-lg font-semibold inline-flex items-center gap-1"
@@ -1732,13 +1769,13 @@ export const SalesPage: React.FC = () => {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
+              <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-lg">
                 {(['all', 'pending', 'inspected'] as const).map((f) => (
                   <button
                     key={f}
                     type="button"
                     onClick={() => setReturnFilter(f)}
-                    className={`px-2.5 py-1 rounded-md font-semibold capitalize ${
+                    className={`px-2.5 py-1.5 rounded-md font-semibold capitalize min-h-[34px] ${
                       returnFilter === f ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
                     }`}
                   >
@@ -2036,35 +2073,38 @@ export const SalesPage: React.FC = () => {
 
       {/* Add / Edit Customer Modal */}
       {isCustomerModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="customer-dialog-title"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && !isSavingCust) setIsCustomerModalOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4"
+        >
           <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl p-6 border border-slate-200 space-y-4 text-xs max-h-[92dvh] overflow-y-auto pb-safe sm:pb-6">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 id="customer-dialog-title" className="text-base font-bold text-slate-900">
                 {editingCustomerId ? 'Edit Customer' : 'Add Customer'}
               </h3>
               <button
                 type="button"
                 aria-label="Close customer modal"
                 onClick={() => setIsCustomerModalOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:bg-slate-100"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center p-1 rounded-lg text-slate-400 hover:bg-slate-100"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {custError && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 font-medium">
-                {custError}
-              </div>
-            )}
-
-            <form onSubmit={handleSaveCustomer} className="space-y-3">
+            <form noValidate onSubmit={handleSaveCustomer} className="space-y-3">
               <div>
                 <label htmlFor="sales-cust-name" className="block font-semibold text-slate-700 mb-1">
                   Full Name *
                 </label>
                 <input
                   id="sales-cust-name"
+                  autoFocus
                   type="text"
                   required
                   value={custName}
@@ -2202,6 +2242,12 @@ export const SalesPage: React.FC = () => {
                 </p>
               )}
 
+              {custError && (
+                <div ref={customerAlert} tabIndex={-1} role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 font-medium">
+                  {custError}
+                </div>
+              )}
+
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
@@ -2239,30 +2285,25 @@ export const SalesPage: React.FC = () => {
                 </strong>
               </p>
             </div>
-            {payError && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 font-medium">
-                {payError}
-              </div>
-            )}
-            <form onSubmit={handleRecordPayment} className="space-y-3">
-              <div className="flex items-center justify-between gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
-                <div className="text-[11px] text-slate-600">
-                  Allocation:{' '}
+            <form noValidate onSubmit={handleRecordPayment} className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
+                  <span>Allocation:</span>
                   <button
                     type="button"
                     onClick={() => setPayAllocationStrategy('fifo')}
-                    className={`font-semibold px-2 py-0.5 rounded-md ${
+                    className={`font-semibold px-2.5 py-1 rounded-md min-h-[34px] ${
                       payAllocationStrategy === 'fifo'
                         ? 'bg-teal-700 text-white'
                         : 'text-slate-700 hover:bg-slate-200'
                     }`}
                   >
                     Auto (FIFO)
-                  </button>{' '}
+                  </button>
                   <button
                     type="button"
                     onClick={() => setPayAllocationStrategy('selected')}
-                    className={`font-semibold px-2 py-0.5 rounded-md ${
+                    className={`font-semibold px-2.5 py-1 rounded-md min-h-[34px] ${
                       payAllocationStrategy === 'selected'
                         ? 'bg-teal-700 text-white'
                         : 'text-slate-700 hover:bg-slate-200'
@@ -2290,7 +2331,7 @@ export const SalesPage: React.FC = () => {
                         : paymentTarget.creditBalancePaise;
                     setPayAmount((amt / 100).toFixed(2));
                   }}
-                  className="text-[11px] font-bold text-teal-700 hover:underline shrink-0"
+                  className="text-[11px] font-bold text-teal-700 hover:underline shrink-0 min-h-[36px] px-1"
                 >
                   Clear Dues
                 </button>
@@ -2393,6 +2434,11 @@ export const SalesPage: React.FC = () => {
                   className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl"
                 />
               </div>
+              {payError && (
+                <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 font-medium">
+                  {payError}
+                </div>
+              )}
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
@@ -2430,12 +2476,7 @@ export const SalesPage: React.FC = () => {
                 </strong>
               </p>
             </div>
-            {adjustError && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 font-medium">
-                {adjustError}
-              </div>
-            )}
-            <form onSubmit={handleAdjustUdhaar} className="space-y-3">
+            <form noValidate onSubmit={handleAdjustUdhaar} className="space-y-3">
               <div>
                 <label htmlFor="sales-adj-dir" className="block font-semibold text-slate-700 mb-1">
                   Adjustment Type *
@@ -2491,6 +2532,11 @@ export const SalesPage: React.FC = () => {
                   className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl font-mono"
                 />
               </div>
+              {adjustError && (
+                <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 font-medium">
+                  {adjustError}
+                </div>
+              )}
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
@@ -2633,7 +2679,7 @@ export const SalesPage: React.FC = () => {
                 type="button"
                 aria-label="Close return modal"
                 onClick={() => setIsCreateReturnOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2646,13 +2692,7 @@ export const SalesPage: React.FC = () => {
               </span>
             </div>
 
-            {returnError && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 font-medium">
-                {returnError}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmitReturn} className="space-y-4">
+            <form noValidate onSubmit={handleSubmitReturn} className="space-y-4">
               <div>
                 <label htmlFor="ret-invoice-select" className="block font-semibold text-slate-700 mb-1">
                   Original Completed Invoice *
@@ -2798,6 +2838,12 @@ export const SalesPage: React.FC = () => {
                 </div>
               </div>
 
+              {returnError && (
+                <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 font-medium">
+                  {returnError}
+                </div>
+              )}
+
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
@@ -2836,19 +2882,13 @@ export const SalesPage: React.FC = () => {
                 type="button"
                 aria-label="Close inspect modal"
                 onClick={() => setInspectTarget(null)}
-                className="p-1 rounded-lg text-slate-400 hover:bg-slate-100"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center p-1 rounded-lg text-slate-400 hover:bg-slate-100"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {inspectError && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 font-medium">
-                {inspectError}
-              </div>
-            )}
-
-            <form onSubmit={handleConfirmInspect} className="space-y-3">
+            <form noValidate onSubmit={handleConfirmInspect} className="space-y-3">
               <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl">
                 {inspectTarget.lines.map((l) => {
                   const key = `${l.productId}::${l.batchId}`;
@@ -2909,6 +2949,12 @@ export const SalesPage: React.FC = () => {
                   className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl"
                 />
               </div>
+
+              {inspectError && (
+                <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 font-medium">
+                  {inspectError}
+                </div>
+              )}
 
               <div className="flex gap-2 pt-2">
                 <button

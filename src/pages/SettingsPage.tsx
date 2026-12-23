@@ -547,14 +547,14 @@ export const SettingsPage: React.FC = () => {
       )}
 
       {error && (
-        <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 font-semibold flex items-center gap-2">
+        <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 font-semibold flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {/* Pharmacy Details Form */}
-      <form onSubmit={handleSaveProfile} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+      <form onSubmit={handleSaveProfile} noValidate className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
         <div className="flex items-center gap-2 font-bold text-sm text-slate-900 pb-2 border-b border-slate-100">
           <Building className="w-4 h-4 text-teal-700" />
           <span>Store & Tax Profile</span>
@@ -873,6 +873,20 @@ export const SettingsPage: React.FC = () => {
           </div>
         </div>
 
+        {error && (
+          <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 font-semibold flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {feedback && (
+          <div role="status" className="p-3 bg-teal-50 border border-teal-200 rounded-xl text-teal-800 font-semibold flex items-center gap-2">
+            <CheckCircle className="w-4 h-4 text-teal-600 shrink-0" />
+            <span>{feedback}</span>
+          </div>
+        )}
+
         <button
           type="submit"
           disabled={isSavingProfile}
@@ -975,7 +989,7 @@ export const SettingsPage: React.FC = () => {
                         }));
                         void handleSaveTaxRulesOnly(updated);
                       }}
-                      className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold min-h-[34px] ${
                         rule.isDefault
                           ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                           : 'bg-slate-100 text-slate-600 border border-slate-200'
@@ -993,7 +1007,8 @@ export const SettingsPage: React.FC = () => {
                         void handleSaveTaxRulesOnly(remaining);
                       }}
                       title="Remove rule"
-                      className="p-1.5 text-slate-400 hover:text-red-600 disabled:opacity-40"
+                      aria-label={`Remove ${rule.name} tax rule`}
+                      className="min-w-[34px] min-h-[34px] inline-flex items-center justify-center rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600 disabled:opacity-40"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1148,7 +1163,7 @@ export const SettingsPage: React.FC = () => {
               setBranchPhone(currentPharmacy?.phone || '');
               setIsBranchModalOpen(true);
             }}
-            className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-lg"
+            className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-lg min-h-[36px]"
           >
             + Add Branch
           </button>
@@ -1352,7 +1367,7 @@ export const SettingsPage: React.FC = () => {
           </div>
           <Link
             to="/billing"
-            className="px-3 py-1.5 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded-lg font-semibold text-xs transition"
+            className="px-3 py-1.5 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded-lg font-semibold text-xs transition inline-flex items-center min-h-[36px]"
           >
             View Billing &amp; Renewal
           </Link>
@@ -1749,12 +1764,7 @@ export const SettingsPage: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4 overflow-y-auto">
           <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl p-6 border border-slate-200 space-y-4 text-xs sm:my-auto max-h-[92dvh] overflow-y-auto pb-safe sm:pb-6">
             <h3 className="text-base font-bold text-slate-900">Add Pharmacy Branch</h3>
-            {branchError && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 font-medium">
-                {branchError}
-              </div>
-            )}
-            <form onSubmit={handleSaveBranch} className="space-y-3">
+            <form onSubmit={handleSaveBranch} noValidate className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="branch-name-input" className="block font-semibold text-slate-700 mb-1">
@@ -1863,6 +1873,11 @@ export const SettingsPage: React.FC = () => {
                 />
                 <span className="font-semibold text-slate-700">Set as default branch</span>
               </label>
+              {branchError && (
+                <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 font-medium">
+                  {branchError}
+                </div>
+              )}
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"

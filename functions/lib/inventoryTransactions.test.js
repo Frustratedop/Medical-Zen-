@@ -301,6 +301,7 @@ function createSeededFixture(store) {
         roundOffBill: true,
         requireScheduleHDetails: false,
         subscriptionStatus: 'active',
+        membershipExpiresAt: '2030-01-01T00:00:00.000Z',
     });
     store.seed('memberships', `${pharmacyId}_${owner.uid}`, {
         id: `${pharmacyId}_${owner.uid}`,

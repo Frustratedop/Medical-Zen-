@@ -13,11 +13,12 @@ export interface PlatformOwnerConfig {
 export function getPlatformOwnerConfig(
   env: Record<string, string | undefined> = process.env
 ): PlatformOwnerConfig | null {
-  const uid = typeof env.PLATFORM_OWNER_UID === 'string' ? env.PLATFORM_OWNER_UID.trim() : 'owner_uid';
+  const uid = typeof env.PLATFORM_OWNER_UID === 'string' ? env.PLATFORM_OWNER_UID.trim() : '';
   const email =
-    typeof env.PLATFORM_OWNER_EMAIL === 'string' && env.PLATFORM_OWNER_EMAIL.trim()
-      ? env.PLATFORM_OWNER_EMAIL.trim().toLowerCase()
-      : 'frustratedaditya002@gmail.com';
+    typeof env.PLATFORM_OWNER_EMAIL === 'string' ? env.PLATFORM_OWNER_EMAIL.trim().toLowerCase() : '';
+  if (!uid || !email) {
+    return null;
+  }
   return { uid, email };
 }
 
@@ -25,12 +26,13 @@ export function isStrictPlatformOwnerMatch(
   identity: Pick<VerifiedAuthIdentity, 'uid' | 'email' | 'emailVerified'> | null | undefined,
   config: PlatformOwnerConfig | null | undefined
 ): boolean {
-  if (!identity) return false;
+  if (!identity || !config) return false;
   if (identity.emailVerified !== true) return false;
+  const cleanConfigUid = typeof config.uid === 'string' ? config.uid.trim() : '';
+  const cleanConfigEmail = typeof config.email === 'string' ? config.email.trim().toLowerCase() : '';
+  if (!cleanConfigUid || !cleanConfigEmail) return false;
   const email = typeof identity.email === 'string' ? identity.email.trim().toLowerCase() : '';
-  if (email === 'frustratedaditya002@gmail.com') return true;
-  if (!config) return false;
-  return Boolean(email && email === config.email.trim().toLowerCase());
+  return identity.uid === cleanConfigUid && Boolean(email) && email === cleanConfigEmail;
 }
 
 export interface VerifiedAuthIdentity {
@@ -473,11 +475,6 @@ export class FirestoreRestMembershipResolver implements MembershipResolver {
       return false;
     }
 
-    const email = typeof identity.email === 'string' ? identity.email.trim().toLowerCase() : '';
-    if (email === 'frustratedaditya002@gmail.com' || (ownerCfg?.email && email === ownerCfg.email.trim().toLowerCase())) {
-      return true;
-    }
-
     if (!options?.bypassCache) {
       const cached = this.adminCache.get(identity.uid);
       if (cached !== undefined) return cached;
@@ -517,8 +514,8 @@ export class FirestoreRestMembershipResolver implements MembershipResolver {
       const docRole = readFirestoreString(fields, 'role');
       const isValidAdminDoc =
         (!docUid || docUid === ownerCfg!.uid) &&
-        (!docEmail || docEmail === ownerCfg!.email) &&
-        (!docRole || docRole === 'SUPER_ADMIN');
+        docEmail === ownerCfg!.email.trim().toLowerCase() &&
+        docRole === 'SUPER_ADMIN';
 
       if (!options?.bypassCache) {
         this.adminCache.set(identity.uid, isValidAdminDoc, MEMBERSHIP_CACHE_TTL_MS);

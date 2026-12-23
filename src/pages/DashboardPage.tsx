@@ -151,14 +151,14 @@ export const DashboardPage: React.FC = () => {
           <div className="flex flex-wrap gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => navigate('/inventory')}
+              onClick={() => navigate('/inventory?new=true')}
               className="px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl min-h-[40px]"
             >
               Add Product
             </button>
             <button
               type="button"
-              onClick={() => navigate('/sales?tab=customers')}
+              onClick={() => navigate('/sales?tab=customers&new=true')}
               className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl min-h-[40px]"
             >
               Add Customer

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useLayoutEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -31,14 +31,8 @@ export const AuthGate: React.FC = () => {
     location.pathname === '/signup' ||
     location.pathname === '/register';
 
-  const [viewMode, setViewMode] = useState<'landing' | 'login'>(
-    isAuthRoute ? 'login' : 'landing'
-  );
-
-  useEffect(() => {
-    if (isAuthRoute) {
-      setViewMode('login');
-    }
+  useLayoutEffect(() => {
+    if (isAuthRoute) window.scrollTo({ top: 0, behavior: 'instant' });
   }, [isAuthRoute]);
 
   const languageBar = (
@@ -134,31 +128,17 @@ export const AuthGate: React.FC = () => {
     );
   }
 
-  // Case 2: Login page (Google Sign-In only)
-  if (viewMode === 'login' || isAuthRoute) {
+  if (isAuthRoute) {
     return (
       <LoginPage
         onBackToHome={() => {
-          setViewMode('landing');
-          if (location.pathname !== '/') {
-            navigate('/');
-          }
+          if (location.state?.fromLanding) navigate(-1);
+          else navigate('/', { replace: true });
         }}
       />
     );
   }
 
-  // Case 3: Public SaaS Landing Page
-  return (
-    <LandingPage
-      onSignIn={() => {
-        setViewMode('login');
-        navigate('/login');
-      }}
-      onGetStarted={() => {
-        setViewMode('login');
-        navigate('/login');
-      }}
-    />
-  );
+  const openLogin = () => navigate('/login', { state: { fromLanding: location.pathname === '/' } });
+  return <LandingPage onSignIn={openLogin} onGetStarted={openLogin} />;
 };

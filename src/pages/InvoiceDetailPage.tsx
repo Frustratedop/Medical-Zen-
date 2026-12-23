@@ -518,7 +518,7 @@ export const InvoiceDetailPage: React.FC = () => {
                     type="button"
                     disabled={isLinkBusy}
                     onClick={() => setConfirmLinkAction(null)}
-                    className="px-2.5 py-1 border border-slate-300 rounded-lg text-slate-700 font-semibold"
+                    className="px-3 py-1.5 border border-slate-300 rounded-lg text-slate-700 font-semibold min-h-[36px]"
                   >
                     Cancel
                   </button>
@@ -526,7 +526,7 @@ export const InvoiceDetailPage: React.FC = () => {
                     type="button"
                     disabled={isLinkBusy}
                     onClick={() => void executeLinkAction()}
-                    className={`px-2.5 py-1 rounded-lg text-white font-semibold ${
+                    className={`px-3 py-1.5 rounded-lg text-white font-semibold min-h-[36px] ${
                       confirmLinkAction === 'revoke' ? 'bg-red-600' : 'bg-teal-700'
                     }`}
                   >
@@ -540,7 +540,7 @@ export const InvoiceDetailPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setConfirmLinkAction('revoke')}
-                    className="text-red-700 hover:underline font-semibold"
+                    className="px-2.5 py-1.5 rounded-lg border border-red-200 bg-white text-red-700 hover:bg-red-50 font-semibold min-h-[36px] inline-flex items-center"
                   >
                     Revoke Link Access
                   </button>
@@ -548,7 +548,7 @@ export const InvoiceDetailPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setConfirmLinkAction('rotate')}
-                  className="text-teal-800 hover:underline font-semibold flex items-center gap-1"
+                  className="px-2.5 py-1.5 rounded-lg border border-teal-200 bg-white text-teal-800 hover:bg-teal-50 font-semibold inline-flex items-center gap-1 min-h-[36px]"
                 >
                   <RotateCw className="w-3 h-3" />
                   <span>Rotate &amp; Set Expiry</span>

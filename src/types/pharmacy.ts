@@ -304,6 +304,7 @@ export type GeneralItemMovementType =
   | 'restock'
   | 'adjustment'
   | 'sale_out'
+  | 'sale_cancel_in'
   | 'sales_return_in';
 
 export interface GeneralItemMovement {

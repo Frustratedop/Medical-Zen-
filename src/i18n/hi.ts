@@ -81,6 +81,13 @@ export const hi: Record<TranslationKey, string> = {
   'shell.returnPos': 'बिलिंग पीओएस पर लौटें',
 
   // Auth & Onboarding
+  'auth.home': 'वेबसाइट पर वापस जाएँ',
+  'auth.back': 'वापस',
+  'auth.title': 'Medical Zen में साइन इन करें',
+  'auth.description': 'स्टॉक, बिलिंग, बैच और रिपोर्ट देखने के लिए अपने Google खाते से साइन इन करें।',
+  'auth.setup': 'पहली बार आए हैं? साइन इन करने के बाद अपनी फ़ार्मेसी की जानकारी भरें।',
+  'auth.privacy': 'अपनी फ़ार्मेसी से जुड़े Google खाते का उपयोग करें।',
+  'auth.rights': 'सर्वाधिकार सुरक्षित।',
   'auth.verifiedEmailTitle': 'सत्यापित ईमेल आवश्यक है',
   'auth.verifiedEmailBody': 'आपके खाते ({email}) में सत्यापित गूगल ईमेल नहीं है। लाइव फार्मेसी रिकॉर्ड के लिए सत्यापित गूगल खाता आवश्यक है।',
   'auth.recheckSession': 'सत्र पुनः जांचें',
@@ -292,8 +299,8 @@ export const hi: Record<TranslationKey, string> = {
   'catalogue.title': 'दवा कैटलॉग खोज',
 
   // Settings
-  'settings.title': 'फार्मेसी सेटिंग्स और टीम',
-  'settings.subtitle': 'स्टोर अनुपालन, GST वर्गीकरण, काउंटर भाषा, थर्मल प्रिंटर और स्टाफ प्रबंधन।',
+  'settings.title': 'फ़ार्मेसी सेटिंग्स',
+  'settings.subtitle': 'GST, भाषा, प्रिंटिंग और फ़ार्मेसी की प्राथमिकताएँ बदलें।',
   'settings.languageTitle': 'काउंटर भाषा और प्रारूपण',
   'settings.languageDesc': 'काउंटर इंटरफ़ेस की भाषा बदलें। संख्याएं, INR मुद्रा (₹), और IST दिनांक भारतीय प्रारूप में रहते हैं।',
   'settings.printerTitle': 'रसीद प्रिंटर और ESC/POS हार्डवेयर',

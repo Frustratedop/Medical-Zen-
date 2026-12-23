@@ -109,20 +109,30 @@ export const AlertsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { t } = useI18n();
 
-  const initialTabParam = searchParams.get('tab') as AlertTab | null;
-  const initialWindowParam = searchParams.get('window') as ExpiringSubFilter | null;
-
-  const [activeTab, setActiveTab] = useState<AlertTab>(
-    initialTabParam && VALID_TABS.has(initialTabParam) ? initialTabParam : 'all'
-  );
-  const [expiringWindowFilter, setExpiringWindowFilter] = useState<ExpiringSubFilter>(
-    initialWindowParam === '0_30' ||
-      initialWindowParam === '31_60' ||
-      initialWindowParam === '61_90'
-      ? initialWindowParam
-      : 'all'
-  );
-  const [searchQuery, setSearchQuery] = useState<string>(searchParams.get('search') || '');
+  // One source of truth for dashboard links, reloads and browser navigation.
+  const tabParam = searchParams.get('tab') as AlertTab | null;
+  const legacyWindow = new Map<string, ExpiringSubFilter>([
+    ['30', '0_30'], ['60', '31_60'], ['90', '61_90'],
+  ]).get(tabParam ?? '');
+  const activeTab: AlertTab = legacyWindow ? 'expiring'
+    : tabParam && VALID_TABS.has(tabParam) ? tabParam : 'all';
+  const windowParam = searchParams.get('window') ?? legacyWindow;
+  const expiringWindowFilter: ExpiringSubFilter =
+    windowParam === '0_30' || windowParam === '31_60' || windowParam === '61_90'
+      ? windowParam : 'all';
+  const searchQuery = searchParams.get('search') || '';
+  const setSearchQuery = (value: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (value) next.set('search', value);
+    else next.delete('search');
+    setSearchParams(next, { replace: true, preventScrollReset: true });
+  };
+  const setExpiringWindowFilter = (value: ExpiringSubFilter) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', 'expiring');
+    next.set('window', value);
+    setSearchParams(next, { replace: true, preventScrollReset: true });
+  };
   const [itemKindFilter, setItemKindFilter] = useState<ItemKindFilter>('all');
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>('all');
   const [showDismissed, setShowDismissed] = useState(false);
@@ -141,33 +151,7 @@ export const AlertsPage: React.FC = () => {
     setReferenceDate(new Date());
   }, [products, batches, generalItems, pharmacySettings, selectedBranchId]);
 
-  // Sync URL query params if user navigates via Dashboard KPI links
-  useEffect(() => {
-    const tabParam = searchParams.get('tab') as AlertTab | null;
-    if (tabParam && VALID_TABS.has(tabParam)) {
-      setActiveTab(tabParam);
-    } else if (tabParam === ('30' as unknown as AlertTab)) {
-      setActiveTab('expiring');
-      setExpiringWindowFilter('0_30');
-    } else if (tabParam === ('60' as unknown as AlertTab)) {
-      setActiveTab('expiring');
-      setExpiringWindowFilter('31_60');
-    } else if (tabParam === ('90' as unknown as AlertTab)) {
-      setActiveTab('expiring');
-      setExpiringWindowFilter('61_90');
-    }
-    const winParam = searchParams.get('window');
-    if (winParam === '0_30' || winParam === '31_60' || winParam === '61_90' || winParam === 'all') {
-      setExpiringWindowFilter(winParam);
-    }
-    const qParam = searchParams.get('search');
-    if (qParam !== null) {
-      setSearchQuery(qParam);
-    }
-  }, [searchParams]);
-
   const handleTabChange = (nextTab: AlertTab) => {
-    setActiveTab(nextTab);
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);

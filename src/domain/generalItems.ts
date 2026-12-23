@@ -737,6 +737,7 @@ export function generalItemMovementToStockMovementView(m: GeneralItemMovement): 
     restock: 'purchase_in',
     adjustment: 'adjustment',
     sale_out: 'sale_out',
+    sale_cancel_in: 'sale_cancel_in',
     sales_return_in: 'sales_return_in',
   };
   const refTypeMap: Record<GeneralItemMovement['type'], StockMovement['referenceType']> = {
@@ -744,6 +745,7 @@ export function generalItemMovementToStockMovementView(m: GeneralItemMovement): 
     restock: 'purchase',
     adjustment: 'inventory_adjustment',
     sale_out: 'sale',
+    sale_cancel_in: 'sale_cancel',
     sales_return_in: 'sales_return',
   };
   return {

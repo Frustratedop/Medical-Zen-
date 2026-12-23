@@ -521,27 +521,27 @@ export const ProfitAndCashBookPanel: React.FC<ProfitAndCashBookPanelProps> = ({
                             setVoidReason('');
                           }}
                           title="Void Expense Voucher"
-                          className="p-1 text-slate-400 hover:text-red-600"
+                          className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center p-1 text-slate-400 hover:text-red-600 rounded-lg"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>
                     {voidingId === exp.expenseId && (
-                      <div className="flex items-center gap-1.5 pt-1 border-t border-slate-200">
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200">
                         <input
                           type="text"
                           aria-label="Void reason"
                           value={voidReason}
                           onChange={(e) => setVoidReason(e.target.value)}
                           placeholder="Reason to void (min 3 chars)"
-                          className="flex-1 px-2 py-1 bg-white border border-red-300 rounded-lg text-[11px]"
+                          className="flex-1 min-w-[140px] px-2 py-1.5 bg-white border border-red-300 rounded-lg text-[11px] min-h-[36px]"
                         />
                         <button
                           type="button"
                           disabled={isVoiding}
                           onClick={() => void handleConfirmVoid(exp.expenseId)}
-                          className="px-2.5 py-1 bg-red-600 hover:bg-red-700 text-white rounded-lg text-[11px] font-semibold"
+                          className="px-2.5 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-[11px] font-semibold min-h-[36px]"
                         >
                           {isVoiding ? '...' : 'Confirm Void'}
                         </button>

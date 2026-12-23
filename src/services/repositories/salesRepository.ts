@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   limit,
   query,
@@ -66,6 +67,11 @@ import {
   normalizeCreateReturnInput,
   normalizeInspectSalesReturnInput,
 } from '../../domain/returnPlan.ts';
+import {
+  computeCancelSaleTransactionPlan,
+  normalizeCancelSaleInput,
+  type CancelSaleSnapshot,
+} from '../../domain/cancelSalePlan.ts';
 import { BackendCallError, callBackend } from '../functionsClient.ts';
 import { subscribeQuery, type FirestoreSyncError } from './firestoreUtils.ts';
 import { assertGeneralItemSellable } from './generalItemsRepository.ts';
@@ -576,15 +582,284 @@ export async function postSaleRemote(
   }
 }
 
+async function cancelSaleFirestoreFallback(payload: {
+  saleId: string;
+  reason: string;
+  idempotencyKey?: string;
+}): Promise<{
+  success: boolean;
+  saleId: string;
+  shareRevoked: boolean;
+  alreadyCancelled?: boolean;
+  idempotentReplay?: boolean;
+  restoredBatches?: string[];
+  skippedBatches?: Array<{ batchId: string; reason: string }>;
+}> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) {
+    throw new BackendCallError(
+      'unauthenticated',
+      'Please sign in with a verified email account to cancel sales.'
+    );
+  }
+
+  const normalized = normalizeCancelSaleInput(payload);
+  const saleRef = doc(db, 'sales', normalized.saleId);
+
+  try {
+    // Pre-read sale to discover pharmacyId so transaction reads stay strictly scoped
+    const preSaleSnap = await getDoc(saleRef);
+    if (!preSaleSnap.exists()) {
+      throw new BackendCallError('not-found', 'Invoice not found.');
+    }
+    const preSaleData = preSaleSnap.data() as CancelSaleSnapshot;
+    const pharmacyId =
+      typeof preSaleData.pharmacyId === 'string' ? preSaleData.pharmacyId.trim() : '';
+    if (!pharmacyId) {
+      throw new BackendCallError('failed-precondition', 'Invoice is missing pharmacyId.');
+    }
+
+    return await runTransaction(db, async (tx) => {
+      // Phase 1: All reads before writes
+      const saleSnap = await tx.get(saleRef);
+      if (!saleSnap.exists()) {
+        throw new BackendCallError('not-found', 'Invoice not found.');
+      }
+      const saleData = saleSnap.data() as CancelSaleSnapshot;
+      const resolvedPharmacyId =
+        typeof saleData.pharmacyId === 'string' ? saleData.pharmacyId.trim() : pharmacyId;
+
+      const memRef = doc(db, 'memberships', `${resolvedPharmacyId}_${user.uid}`);
+      const pharmacyRef = doc(db, 'pharmacies', resolvedPharmacyId);
+      const customerId =
+        typeof saleData.customerId === 'string' && saleData.customerId.trim()
+          ? saleData.customerId.trim()
+          : null;
+      const customerRef = customerId ? doc(db, 'customers', customerId) : null;
+
+      const [memSnap, pharmacySnap, customerSnap] = await Promise.all([
+        tx.get(memRef),
+        tx.get(pharmacyRef),
+        customerRef ? tx.get(customerRef) : Promise.resolve(null),
+      ]);
+
+      const saleLines = Array.isArray(saleData.lines) ? saleData.lines : [];
+      const uniqueBatchIds = Array.from(
+        new Set(saleLines.map((l) => String(l.batchId || '')).filter(Boolean))
+      ).sort();
+
+      const batches = new Map<string, Record<string, unknown>>();
+      const generalItems = new Map<string, Record<string, unknown>>();
+
+      for (const batchId of uniqueBatchIds) {
+        const giId = getGeneralItemIdFromVirtualBatchId(batchId);
+        if (giId) {
+          const giSnap = await tx.get(doc(db, 'generalItems', giId));
+          if (giSnap.exists()) {
+            generalItems.set(giId, giSnap.data() as Record<string, unknown>);
+          }
+        } else {
+          const bSnap = await tx.get(doc(db, 'batches', batchId));
+          if (bSnap.exists()) {
+            batches.set(batchId, bSnap.data() as Record<string, unknown>);
+          }
+        }
+      }
+
+      // Phase 2: Pure validation & planning
+      const plan = computeCancelSaleTransactionPlan({
+        payload,
+        actorUid: user.uid,
+        sale: { ...saleData, saleId: saleData.saleId || saleSnap.id },
+        member: memSnap.exists()
+          ? (memSnap.data() as { status?: string; role?: string })
+          : null,
+        pharmacy: pharmacySnap.exists()
+          ? (pharmacySnap.data() as {
+              subscriptionStatus?: string;
+              membershipExpiresAt?: unknown;
+              trialEndsAt?: unknown;
+              ownerUid?: string | null;
+              ownerEmail?: string | null;
+            })
+          : null,
+        customer: customerSnap?.exists() ? (customerSnap.data() as Record<string, unknown>) : null,
+        batches,
+        generalItems,
+        nowMs: Date.now(),
+      });
+
+      if (plan.idempotentReplay) {
+        return {
+          success: true,
+          saleId: plan.saleId,
+          shareRevoked: plan.shareRevoked,
+          alreadyCancelled: true,
+          idempotentReplay: true,
+          restoredBatches: plan.restoredBatches,
+          skippedBatches: plan.skippedBatches,
+        };
+      }
+
+      // Phase 3: Atomic writes
+      const now = serverTimestamp();
+
+      for (const restore of plan.batchRestores) {
+        tx.update(doc(db, 'batches', restore.batchId), {
+          quantityOnHand: restore.finalBalance,
+          updatedAt: now,
+        });
+        for (const mv of restore.movements) {
+          const mvRef = doc(collection(db, 'stockMovements'));
+          tx.set(mvRef, {
+            id: mvRef.id,
+            pharmacyId: plan.pharmacyId,
+            branchId: saleData.branchId || null,
+            batchId: restore.batchId,
+            productId: mv.productId,
+            type: 'sale_cancel_in',
+            quantityDelta: mv.quantityDelta,
+            balanceAfter: mv.balanceAfter,
+            referenceType: 'sale_cancel',
+            referenceId: plan.saleId,
+            reason: plan.reason,
+            createdByUid: user.uid,
+            createdAt: now,
+          });
+        }
+      }
+
+      for (const giRestore of plan.generalItemRestores) {
+        tx.update(doc(db, 'generalItems', giRestore.itemId), {
+          currentStockQty: giRestore.finalBalance,
+          updatedAt: now,
+        });
+        for (const mv of giRestore.movements) {
+          const giMvRef = doc(collection(db, 'generalItemMovements'));
+          tx.set(giMvRef, {
+            movementId: giMvRef.id,
+            pharmacyId: plan.pharmacyId,
+            branchId: giRestore.branchId,
+            itemId: giRestore.itemId,
+            itemNameSnapshot: giRestore.itemNameSnapshot,
+            type: 'sale_cancel_in',
+            quantityDelta: mv.quantityDelta,
+            balanceAfter: mv.balanceAfter,
+            referenceId: plan.saleId,
+            reason: plan.reason,
+            createdByUid: user.uid,
+            createdAt: now,
+          });
+        }
+      }
+
+      tx.update(saleRef, {
+        status: 'cancelled',
+        paymentStatus: 'cancelled',
+        creditRemainingPaise: 0,
+        cancelReason: plan.reason,
+        cancelIdempotencyKey: plan.idempotencyKey,
+        cancelRestoredBatches: plan.restoredBatches,
+        cancelSkippedBatches: plan.skippedBatches,
+        cancelledAt: now,
+        cancelledByUid: user.uid,
+        shareRevoked: true,
+        updatedAt: now,
+      });
+
+      if (plan.customerUpdate) {
+        tx.update(doc(db, 'customers', plan.customerUpdate.customerId), {
+          totalSpentPaise: plan.customerUpdate.totalSpentPaise,
+          creditBalancePaise: plan.customerUpdate.creditBalancePaise,
+          updatedAt: now,
+        });
+      }
+
+      if (plan.ledgerEntry) {
+        const ledgerRef = doc(collection(db, 'customerLedger'));
+        tx.set(ledgerRef, {
+          entryId: ledgerRef.id,
+          pharmacyId: plan.pharmacyId,
+          branchId: plan.ledgerEntry.branchId,
+          customerId: plan.ledgerEntry.customerId,
+          entryType: 'sale_cancel_reversal',
+          amountDeltaPaise: plan.ledgerEntry.amountDeltaPaise,
+          balanceAfterPaise: plan.ledgerEntry.balanceAfterPaise,
+          referenceType: 'sale_cancel',
+          referenceId: plan.saleId,
+          referenceNumber: plan.ledgerEntry.referenceNumber,
+          paymentMode: null,
+          notes: plan.ledgerEntry.notes,
+          createdAt: now,
+          createdByUid: user.uid,
+        });
+      }
+
+      const auditRef = doc(collection(db, 'auditLogs'));
+      tx.set(auditRef, {
+        pharmacyId: plan.pharmacyId,
+        actorUid: user.uid,
+        action: 'cancel_sale',
+        entityType: 'sale',
+        entityId: plan.saleId,
+        after: {
+          status: 'cancelled',
+          reason: plan.reason,
+          restoredCount: plan.restoredBatches.length,
+        },
+        createdAt: now,
+      });
+
+      return {
+        success: true,
+        saleId: plan.saleId,
+        shareRevoked: true,
+        restoredBatches: plan.restoredBatches,
+        skippedBatches: plan.skippedBatches,
+      };
+    });
+  } catch (err: unknown) {
+    if (err instanceof BackendCallError) {
+      throw err;
+    }
+    const code = String((err as { code?: unknown })?.code || '');
+    if (code.includes('permission-denied')) {
+      throw new BackendCallError(
+        'permission-denied',
+        'Permission denied while cancelling invoice. Ensure Firestore Rules are deployed and your Pharmacy Owner subscription is active.'
+      );
+    }
+    throw err;
+  }
+}
+
 export async function cancelSaleRemote(payload: {
   saleId: string;
   reason: string;
   idempotencyKey?: string;
 }): Promise<{ success: boolean; saleId: string; shareRevoked: boolean }> {
-  return callBackend<
-    typeof payload,
-    { success: boolean; saleId: string; shareRevoked: boolean }
-  >('cancelSale', payload);
+  try {
+    return await callBackend<
+      typeof payload,
+      { success: boolean; saleId: string; shareRevoked: boolean }
+    >('cancelSale', payload, { silent: true });
+  } catch (err) {
+    if (shouldUseFirestoreSaleFallback(err)) {
+      return await cancelSaleFirestoreFallback(payload);
+    }
+    if (err instanceof BackendCallError) {
+      console.error('[Medical Zen Callable Error]', {
+        functionName: 'cancelSale',
+        code: err.code,
+        rawCode: err.diagnostics?.rawCode,
+        projectId: err.diagnostics?.projectId,
+        region: err.diagnostics?.region,
+        databaseId: err.diagnostics?.databaseId,
+        endpointHint: err.diagnostics?.endpointHint,
+      });
+    }
+    throw err;
+  }
 }
 
 function isFunctionUnavailableError(err: unknown): boolean {

@@ -148,7 +148,7 @@ function extractStrengthInfo(text) {
       numericSet.add(num);
     }
   }
-  const withoutPackNumbers = lower.replace(/\b(?:strip|bottle|packet|box|tube|vial)\s+of\s+\d+(?:\.\d+)?\s*(?:ml|gm|g|tablets?|capsules?|drops?|sachets?)?\b/g, " ").replace(/\b\d+\s*(?:tablets?|tabs?|capsules?|caps?|sachets?|strips?|units?)\b/g, " ");
+  const withoutPackNumbers = lower.replace(/\b(?:strip|bottle|packet|box|tube|vial)\s+of\s+\d+(?:\.\d+)?\s*(?:ml|gm|g|tablets?|capsules?|drops?|sachets?)?\b/g, " ").replace(/\b([1-3]?[0-9])\s*(?:tablets?|tabs?|capsules?|caps?|sachets?|strips?|units?)\b/g, " ");
   const standaloneRegex = /\b(\d+(?:\.\d+)?)\b/g;
   while ((match = standaloneRegex.exec(withoutPackNumbers)) !== null) {
     const val = parseFloat(match[1]);
@@ -2420,17 +2420,21 @@ function sanitizedErrorHandler(err, req, res, next) {
 
 // server/auth.ts
 function getPlatformOwnerConfig(env = process.env) {
-  const uid = typeof env.PLATFORM_OWNER_UID === "string" ? env.PLATFORM_OWNER_UID.trim() : "owner_uid";
-  const email = typeof env.PLATFORM_OWNER_EMAIL === "string" && env.PLATFORM_OWNER_EMAIL.trim() ? env.PLATFORM_OWNER_EMAIL.trim().toLowerCase() : "frustratedaditya002@gmail.com";
+  const uid = typeof env.PLATFORM_OWNER_UID === "string" ? env.PLATFORM_OWNER_UID.trim() : "";
+  const email = typeof env.PLATFORM_OWNER_EMAIL === "string" ? env.PLATFORM_OWNER_EMAIL.trim().toLowerCase() : "";
+  if (!uid || !email) {
+    return null;
+  }
   return { uid, email };
 }
 function isStrictPlatformOwnerMatch(identity, config) {
-  if (!identity) return false;
+  if (!identity || !config) return false;
   if (identity.emailVerified !== true) return false;
+  const cleanConfigUid = typeof config.uid === "string" ? config.uid.trim() : "";
+  const cleanConfigEmail = typeof config.email === "string" ? config.email.trim().toLowerCase() : "";
+  if (!cleanConfigUid || !cleanConfigEmail) return false;
   const email = typeof identity.email === "string" ? identity.email.trim().toLowerCase() : "";
-  if (email === "frustratedaditya002@gmail.com") return true;
-  if (!config) return false;
-  return Boolean(email && email === config.email.trim().toLowerCase());
+  return identity.uid === cleanConfigUid && Boolean(email) && email === cleanConfigEmail;
 }
 function makeAuthError(status, code, message) {
   const err = new Error(message);
@@ -2442,6 +2446,9 @@ var SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 function isValidFirebaseId(value) {
   return typeof value === "string" && SAFE_ID_REGEX.test(value);
 }
+var SUPPORTED_SIGN_IN_PROVIDERS = /* @__PURE__ */ new Set([
+  "google.com"
+]);
 var GOOGLE_CERTS_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
 var CLOCK_SKEW_TOLERANCE_SEC = 30;
 var MIN_CERT_TTL_MS = 6e4;
@@ -2613,6 +2620,13 @@ async function verifyFirebaseIdToken(token, options) {
   }
   const firebaseClaim = payload.firebase;
   const signInProvider = typeof firebaseClaim?.sign_in_provider === "string" ? firebaseClaim.sign_in_provider : null;
+  if (signInProvider !== null && !SUPPORTED_SIGN_IN_PROVIDERS.has(signInProvider)) {
+    throw makeAuthError(
+      403,
+      "unsupported-sign-in-provider",
+      "This sign-in method is not permitted. Please sign in with a verified Google account."
+    );
+  }
   return {
     uid: sub,
     email: typeof payload.email === "string" ? payload.email : "",
@@ -2713,11 +2727,6 @@ var FirestoreRestMembershipResolver = class {
     if (!isStrictPlatformOwnerMatch(identity, ownerCfg)) {
       return false;
     }
-
-    const email = typeof identity.email === "string" ? identity.email.trim().toLowerCase() : "";
-    if (email === "frustratedaditya002@gmail.com" || (ownerCfg?.email && email === ownerCfg.email.trim().toLowerCase())) {
-      return true;
-    }
     if (!options?.bypassCache) {
       const cached = this.adminCache.get(identity.uid);
       if (cached !== void 0) return cached;
@@ -2752,7 +2761,7 @@ var FirestoreRestMembershipResolver = class {
       const docUid = readFirestoreString(fields, "uid");
       const docEmail = readFirestoreString(fields, "email")?.trim().toLowerCase() ?? "";
       const docRole = readFirestoreString(fields, "role");
-      const isValidAdminDoc = (!docUid || docUid === ownerCfg.uid) && (!docEmail || docEmail === ownerCfg.email) && (!docRole || docRole === "SUPER_ADMIN");
+      const isValidAdminDoc = (!docUid || docUid === ownerCfg.uid) && docEmail === ownerCfg.email.trim().toLowerCase() && docRole === "SUPER_ADMIN";
       if (!options?.bypassCache) {
         this.adminCache.set(identity.uid, isValidAdminDoc, MEMBERSHIP_CACHE_TTL_MS);
       }

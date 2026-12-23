@@ -145,16 +145,11 @@ service cloud.firestore {
       return isSignedIn()
         && ('email' in request.auth.token)
         && request.auth.token.email is string
-        && (
-          (request.auth.token.email.lower() == 'frustratedaditya002@gmail.com')
-          || (
-            exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-            && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'SUPER_ADMIN'
-            && ('email' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data)
-            && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.email is string
-            && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.email.lower() == request.auth.token.email.lower()
-          )
-        );
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'SUPER_ADMIN'
+        && ('email' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data)
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.email is string
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.email.lower() == request.auth.token.email.lower();
     }
 
     function isValidDosageForm(form) {
@@ -171,12 +166,9 @@ service cloud.firestore {
           && request.time <= ph.trialEndsAt
         )
         || (
-          ('gracePeriodEndsAt' in ph)
-          && ph.gracePeriodEndsAt is timestamp
-          && (
-            (('membershipExpiresAt' in ph) && ph.membershipExpiresAt is timestamp)
-            || (ph.subscriptionStatus == 'trial' && ('trialEndsAt' in ph) && ph.trialEndsAt is timestamp)
-          )
+          ph.subscriptionStatus == 'active'
+          && ('gracePeriodEndsAt' in ph) && ph.gracePeriodEndsAt is timestamp
+          && ('membershipExpiresAt' in ph) && ph.membershipExpiresAt is timestamp
           && request.time <= ph.gracePeriodEndsAt
         )
       );
@@ -509,6 +501,7 @@ service cloud.firestore {
           'batch_price_updated',
           'catalogue_batch_added',
           'complete_sale',
+          'cancel_sale',
           'general_categories_updated',
           'confirm_product_packaging',
           'inventory_adjustment_approved',
@@ -595,6 +588,55 @@ service cloud.firestore {
         && isValidId(data.referenceId)
         && data.referenceDocument is string && data.referenceDocument.size() >= 2 && data.referenceDocument.size() <= 120
         && data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 320
+        && data.createdByUid == request.auth.uid
+        && data.createdAt == request.time;
+    }
+
+    function isValidNewSaleCancelReversalLedgerEntry(data, entryId) {
+      return data.keys().hasAll([
+          'entryId',
+          'pharmacyId',
+          'branchId',
+          'customerId',
+          'entryType',
+          'amountDeltaPaise',
+          'balanceAfterPaise',
+          'referenceType',
+          'referenceId',
+          'referenceNumber',
+          'paymentMode',
+          'notes',
+          'createdAt',
+          'createdByUid'
+        ])
+        && data.keys().hasOnly([
+          'entryId',
+          'pharmacyId',
+          'branchId',
+          'customerId',
+          'entryType',
+          'amountDeltaPaise',
+          'balanceAfterPaise',
+          'referenceType',
+          'referenceId',
+          'referenceNumber',
+          'paymentMode',
+          'notes',
+          'createdAt',
+          'createdByUid'
+        ])
+        && data.entryId == entryId
+        && isValidId(data.pharmacyId)
+        && (data.branchId == null || isValidId(data.branchId))
+        && isValidId(data.customerId)
+        && data.entryType == 'sale_cancel_reversal'
+        && data.amountDeltaPaise is int && data.amountDeltaPaise < 0 && data.amountDeltaPaise >= -1000000000
+        && data.balanceAfterPaise is int && data.balanceAfterPaise >= 0
+        && data.referenceType == 'sale_cancel'
+        && isValidId(data.referenceId)
+        && data.referenceNumber is string && data.referenceNumber.size() >= 3 && data.referenceNumber.size() <= 64
+        && data.paymentMode == null
+        && (data.notes == null || (data.notes is string && data.notes.size() <= 240))
         && data.createdByUid == request.auth.uid
         && data.createdAt == request.time;
     }
@@ -1060,6 +1102,96 @@ service cloud.firestore {
         && nextData.updatedAt == request.time;
     }
 
+    function isValidSaleCancelUpdate(nextData, prevData) {
+      return nextData.pharmacyId == prevData.pharmacyId
+        && nextData.saleId == prevData.saleId
+        && ('status' in prevData && prevData.status == 'completed')
+        && nextData.diff(prevData).affectedKeys().hasOnly([
+          'status',
+          'paymentStatus',
+          'creditRemainingPaise',
+          'cancelReason',
+          'cancelIdempotencyKey',
+          'cancelRestoredBatches',
+          'cancelSkippedBatches',
+          'cancelledAt',
+          'cancelledByUid',
+          'shareRevoked',
+          'updatedAt'
+        ])
+        && nextData.status == 'cancelled'
+        && nextData.paymentStatus == 'cancelled'
+        && nextData.creditRemainingPaise == 0
+        && nextData.cancelReason is string && nextData.cancelReason.size() >= 3 && nextData.cancelReason.size() <= 200
+        && (nextData.cancelIdempotencyKey == null || (nextData.cancelIdempotencyKey is string && nextData.cancelIdempotencyKey.size() >= 8 && nextData.cancelIdempotencyKey.size() <= 128))
+        && nextData.cancelRestoredBatches is list && nextData.cancelRestoredBatches.size() <= 100
+        && nextData.cancelSkippedBatches is list && nextData.cancelSkippedBatches.size() <= 100
+        && nextData.cancelledAt == request.time
+        && nextData.cancelledByUid == request.auth.uid
+        && nextData.shareRevoked == true
+        && nextData.updatedAt == request.time;
+    }
+
+    function isValidBatchSaleCancelRestore(nextData, prevData) {
+      return nextData.pharmacyId == prevData.pharmacyId
+        && nextData.batchId == prevData.batchId
+        && nextData.productId == prevData.productId
+        && nextData.batchNumber == prevData.batchNumber
+        && prevData.status == 'active'
+        && nextData.diff(prevData).affectedKeys().hasOnly(['quantityOnHand', 'updatedAt'])
+        && nextData.quantityOnHand is int
+        && prevData.quantityOnHand is int
+        && nextData.quantityOnHand > prevData.quantityOnHand
+        && nextData.quantityOnHand <= 10000000
+        && nextData.updatedAt == request.time;
+    }
+
+    function isValidNewSaleCancelInMovement(data, movementId) {
+      return data.keys().hasAll([
+          'id',
+          'pharmacyId',
+          'branchId',
+          'batchId',
+          'productId',
+          'type',
+          'quantityDelta',
+          'balanceAfter',
+          'referenceType',
+          'referenceId',
+          'reason',
+          'createdByUid',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'pharmacyId',
+          'branchId',
+          'batchId',
+          'productId',
+          'type',
+          'quantityDelta',
+          'balanceAfter',
+          'referenceType',
+          'referenceId',
+          'reason',
+          'createdByUid',
+          'createdAt'
+        ])
+        && data.id == movementId
+        && isValidId(data.pharmacyId)
+        && (data.branchId == null || isValidId(data.branchId))
+        && isValidId(data.batchId)
+        && isValidId(data.productId)
+        && data.type == 'sale_cancel_in'
+        && data.quantityDelta is int && data.quantityDelta > 0 && data.quantityDelta <= 1000000
+        && data.balanceAfter is int && data.balanceAfter >= 0 && data.balanceAfter <= 10000000
+        && data.referenceType == 'sale_cancel'
+        && isValidId(data.referenceId)
+        && data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 200
+        && data.createdByUid == request.auth.uid
+        && data.createdAt == request.time;
+    }
+
     function isValidNewSale(data, saleId) {
       return data.keys().hasAll([
           'saleId',
@@ -1376,6 +1508,22 @@ service cloud.firestore {
         && nextData.creditBalancePaise is int
         && nextData.creditBalancePaise >= 0
         && nextData.creditBalancePaise < prevData.creditBalancePaise
+        && nextData.updatedAt == request.time;
+    }
+
+    function isValidCustomerSaleCancelUpdate(nextData, prevData) {
+      return nextData.pharmacyId == prevData.pharmacyId
+        && nextData.diff(prevData).affectedKeys().hasOnly([
+          'totalSpentPaise',
+          'creditBalancePaise',
+          'updatedAt'
+        ])
+        && nextData.totalSpentPaise is int
+        && nextData.totalSpentPaise >= 0
+        && nextData.totalSpentPaise <= (('totalSpentPaise' in prevData && prevData.totalSpentPaise is int) ? prevData.totalSpentPaise : 0)
+        && nextData.creditBalancePaise is int
+        && nextData.creditBalancePaise >= 0
+        && nextData.creditBalancePaise <= (('creditBalancePaise' in prevData && prevData.creditBalancePaise is int) ? prevData.creditBalancePaise : 0)
         && nextData.updatedAt == request.time;
     }
 
@@ -2719,7 +2867,7 @@ service cloud.firestore {
         && (data.branchId == null || isValidId(data.branchId))
         && isValidId(data.itemId)
         && data.itemNameSnapshot is string && data.itemNameSnapshot.size() <= 160
-        && data.type is string && data.type in ['opening', 'restock', 'adjustment', 'sale_out', 'sales_return_in']
+        && data.type is string && data.type in ['opening', 'restock', 'adjustment', 'sale_out', 'sale_cancel_in', 'sales_return_in']
         && data.quantityDelta is int && data.quantityDelta != 0 && data.quantityDelta >= -1000000 && data.quantityDelta <= 1000000
         && data.balanceAfter is int && data.balanceAfter >= 0 && data.balanceAfter <= 1000000
         && (data.referenceId == null || isValidId(data.referenceId))
@@ -2963,6 +3111,7 @@ service cloud.firestore {
           || (isOwner(existing().pharmacyId) && isValidBatchPurchaseReturnDeduction(incoming(), existing()))
           || (isOwner(existing().pharmacyId) && isValidBatchSalesReturnInspectionUpdate(incoming(), existing()))
           || (isOwner(existing().pharmacyId) && isValidBatchAdjustmentUpdate(incoming(), existing()))
+          || (isOwner(existing().pharmacyId) && isValidBatchSaleCancelRestore(incoming(), existing()))
           || (isMember(existing().pharmacyId) && isValidBatchSaleDeduction(incoming(), existing()))
         );
       allow delete: if false;
@@ -3007,6 +3156,14 @@ service cloud.firestore {
         && (
           (incoming().type in ['sale_out', 'sales_return_in'] && isMember(incoming().pharmacyId))
           || (incoming().type in ['opening', 'restock', 'adjustment'] && isOwnerOrPharmacist(incoming().pharmacyId))
+          || (
+            incoming().type == 'sale_cancel_in'
+            && isOwner(incoming().pharmacyId)
+            && incoming().referenceId != null
+            && getAfter(/databases/$(database)/documents/sales/$(incoming().referenceId)).data.pharmacyId == incoming().pharmacyId
+            && getAfter(/databases/$(database)/documents/sales/$(incoming().referenceId)).data.status == 'cancelled'
+            && getAfter(/databases/$(database)/documents/sales/$(incoming().referenceId)).data.cancelledByUid == request.auth.uid
+          )
         );
       allow update, delete: if false;
     }
@@ -3050,6 +3207,7 @@ service cloud.firestore {
         && (
           isValidSaleCreditSettlementUpdate(incoming(), existing())
           || isValidSaleReturnCreditUpdate(incoming(), existing())
+          || isValidSaleCancelUpdate(incoming(), existing())
         );
       allow delete: if false;
     }
@@ -3100,6 +3258,14 @@ service cloud.firestore {
             && isBranchValidForPharmacySettings(incoming().pharmacyId, incoming().branchId)
             && getAfter(/databases/$(database)/documents/inventoryAdjustments/$(incoming().referenceId)).data.pharmacyId == incoming().pharmacyId
             && getAfter(/databases/$(database)/documents/inventoryAdjustments/$(incoming().referenceId)).data.movementId == movementId
+          )
+          || (
+            isValidNewSaleCancelInMovement(incoming(), movementId)
+            && isOwner(incoming().pharmacyId)
+            && isOperationalPharmacy(incoming().pharmacyId)
+            && getAfter(/databases/$(database)/documents/sales/$(incoming().referenceId)).data.pharmacyId == incoming().pharmacyId
+            && getAfter(/databases/$(database)/documents/sales/$(incoming().referenceId)).data.status == 'cancelled'
+            && getAfter(/databases/$(database)/documents/sales/$(incoming().referenceId)).data.cancelledByUid == request.auth.uid
           )
         );
       allow update, delete: if false;
@@ -3204,6 +3370,7 @@ service cloud.firestore {
           || isValidCustomerProfileUpdate(incoming(), existing())
           || (isOwner(existing().pharmacyId) && isValidCustomerPaymentUpdate(incoming(), existing()))
           || (isOwner(existing().pharmacyId) && isValidCustomerReturnCreditUpdate(incoming(), existing()))
+          || (isOwner(existing().pharmacyId) && isValidCustomerSaleCancelUpdate(incoming(), existing()))
         );
       allow delete: if false;
     }
@@ -3235,6 +3402,13 @@ service cloud.firestore {
             && getAfter(/databases/$(database)/documents/returns/$(incoming().referenceId)).data.pharmacyId == incoming().pharmacyId
             && getAfter(/databases/$(database)/documents/returns/$(incoming().referenceId)).data.createdByUid == request.auth.uid
             && getAfter(/databases/$(database)/documents/returns/$(incoming().referenceId)).data.totalPaise == (0 - incoming().amountDeltaPaise)
+          )
+          || (
+            isOwner(incoming().pharmacyId)
+            && isValidNewSaleCancelReversalLedgerEntry(incoming(), entryId)
+            && getAfter(/databases/$(database)/documents/sales/$(incoming().referenceId)).data.pharmacyId == incoming().pharmacyId
+            && getAfter(/databases/$(database)/documents/sales/$(incoming().referenceId)).data.status == 'cancelled'
+            && getAfter(/databases/$(database)/documents/sales/$(incoming().referenceId)).data.cancelledByUid == request.auth.uid
           )
         );
       allow update, delete: if false;

@@ -57,7 +57,7 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
             type="button"
             aria-label="Close purchase details"
             onClick={onClose}
-            className="text-slate-400 hover:text-white p-1 rounded-lg"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-white p-1 rounded-lg"
           >
             <X className="w-4 h-4" />
           </button>

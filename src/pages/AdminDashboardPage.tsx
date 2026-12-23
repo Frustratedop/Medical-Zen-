@@ -328,12 +328,12 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 max-w-full">
-            <div className="inline-flex bg-slate-100 p-0.5 rounded-xl border border-slate-200 overflow-x-auto no-scrollbar max-w-full">
+          <div className="flex items-start sm:items-center gap-2 w-full sm:w-auto min-w-0">
+            <div className="flex-1 sm:flex-none min-w-0 flex flex-wrap bg-slate-100 p-0.5 rounded-xl border border-slate-200 gap-0.5">
               <button
                 type="button"
                 onClick={() => setTab('pharmacies')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition whitespace-nowrap shrink-0 min-h-[40px] ${
+                className={`px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold rounded-lg transition whitespace-nowrap shrink-0 min-h-[38px] ${
                   tab === 'pharmacies' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
                 }`}
               >
@@ -342,7 +342,7 @@ export const AdminDashboardPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setTab('users')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition whitespace-nowrap shrink-0 min-h-[40px] ${
+                className={`px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold rounded-lg transition whitespace-nowrap shrink-0 min-h-[38px] ${
                   tab === 'users' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
                 }`}
               >
@@ -351,7 +351,7 @@ export const AdminDashboardPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setTab('audit')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition whitespace-nowrap shrink-0 min-h-[40px] ${
+                className={`px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold rounded-lg transition whitespace-nowrap shrink-0 min-h-[38px] ${
                   tab === 'audit' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
                 }`}
               >

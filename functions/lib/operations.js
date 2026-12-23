@@ -57,13 +57,17 @@ const inventoryTransactions_1 = require("./inventoryTransactions");
 const platformAdmin_1 = require("./platformAdmin");
 const authPolicy_1 = require("./authPolicy");
 function normaliseIndianPhoneServer(phone) {
-    const digits = phone.replace(/\D/g, '');
+    const digits = String(phone || '').replace(/\D/g, '');
+    let tenDigit = null;
     if (digits.length === 10)
-        return `+91${digits}`;
-    if (digits.length === 12 && digits.startsWith('91'))
-        return `+${digits}`;
-    if (digits.length === 11 && digits.startsWith('0'))
-        return `+91${digits.slice(1)}`;
+        tenDigit = digits;
+    else if (digits.length === 12 && digits.startsWith('91'))
+        tenDigit = digits.slice(2);
+    else if (digits.length === 11 && digits.startsWith('0'))
+        tenDigit = digits.slice(1);
+    if (tenDigit && /^[6-9]\d{9}$/.test(tenDigit)) {
+        return `+91${tenDigit}`;
+    }
     return null;
 }
 const FUNCTIONS_REGION = 'asia-northeast1';

@@ -655,19 +655,13 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
             type="button"
             aria-label="Close purchase entry modal"
             onClick={onClose}
-            className="text-slate-400 hover:text-white p-1 rounded-lg"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-white p-1 rounded-lg"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className="p-6 space-y-5 max-h-[82vh] overflow-y-auto text-xs">
-          {formError && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 font-medium flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{formError}</span>
-            </div>
-          )}
 
           {isDuplicateInvoice && (
             <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 font-medium flex items-start gap-2">
@@ -1348,6 +1342,13 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                   {formatPaise(liveSummary.summary.totalPaise)}
                 </div>
               </div>
+            </div>
+          )}
+
+          {formError && (
+            <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 font-medium flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{formError}</span>
             </div>
           )}
 

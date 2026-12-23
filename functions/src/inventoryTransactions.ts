@@ -557,10 +557,21 @@ export async function executePostSaleTx(
     }
 
     const batchMap = new Map<string, Record<string, any>>();
+    const generalItemMap = new Map<string, Record<string, any>>();
     for (const batchId of uniqueBatchIds) {
-      const bSnap = await tx.getDoc(store.collection('batches').doc(batchId));
-      if (bSnap.exists && bSnap.data()) {
-        batchMap.set(batchId, bSnap.data()!);
+      if (batchId.startsWith('GI_')) {
+        const giId = batchId.slice(3);
+        if (giId) {
+          const giSnap = await tx.getDoc(store.collection('generalItems').doc(giId));
+          if (giSnap.exists && giSnap.data()) {
+            generalItemMap.set(giId, giSnap.data()!);
+          }
+        }
+      } else {
+        const bSnap = await tx.getDoc(store.collection('batches').doc(batchId));
+        if (bSnap.exists && bSnap.data()) {
+          batchMap.set(batchId, bSnap.data()!);
+        }
       }
     }
 
@@ -1900,10 +1911,21 @@ export async function executeCancelSaleTx(
     ).sort();
 
     const batchMap = new Map<string, Record<string, any>>();
+    const generalItemMap = new Map<string, Record<string, any>>();
     for (const batchId of uniqueBatchIds) {
-      const bSnap = await tx.getDoc(store.collection('batches').doc(batchId));
-      if (bSnap.exists && bSnap.data()) {
-        batchMap.set(batchId, bSnap.data()!);
+      if (batchId.startsWith('GI_')) {
+        const giId = batchId.slice(3);
+        if (giId) {
+          const giSnap = await tx.getDoc(store.collection('generalItems').doc(giId));
+          if (giSnap.exists && giSnap.data()) {
+            generalItemMap.set(giId, giSnap.data()!);
+          }
+        }
+      } else {
+        const bSnap = await tx.getDoc(store.collection('batches').doc(batchId));
+        if (bSnap.exists && bSnap.data()) {
+          batchMap.set(batchId, bSnap.data()!);
+        }
       }
     }
 
@@ -1962,14 +1984,47 @@ export async function executeCancelSaleTx(
       throw new HttpsError('failed-precondition', 'Sale is already cancelled.');
     }
 
-    // Aggregate restoration quantities by batchId and check batch eligibility
+    // Aggregate restoration quantities by batchId / generalItemId and check eligibility
     const restoreQtyByBatch = new Map<string, number>();
     const eligibleLinesByBatch = new Map<string, Array<Record<string, any>>>();
+    const restoreQtyByGi = new Map<string, number>();
+    const eligibleLinesByGi = new Map<string, Array<Record<string, any>>>();
     const skippedBatches: Array<{ batchId: string; reason: string }> = [];
     const skippedSet = new Set<string>();
 
     for (const line of saleLines) {
       const batchId = String(line.batchId || '');
+      if (batchId.startsWith('GI_')) {
+        const giId = batchId.slice(3);
+        const gi = giId ? generalItemMap.get(giId) : undefined;
+        if (!gi || !giId) {
+          if (!skippedSet.has(batchId)) {
+            skippedSet.add(batchId);
+            skippedBatches.push({ batchId, reason: 'general_item_not_found' });
+          }
+          continue;
+        }
+        if (gi.pharmacyId !== pharmacyId) {
+          if (!skippedSet.has(batchId)) {
+            skippedSet.add(batchId);
+            skippedBatches.push({ batchId, reason: 'pharmacy_mismatch' });
+          }
+          continue;
+        }
+        if (gi.status !== 'active') {
+          if (!skippedSet.has(batchId)) {
+            skippedSet.add(batchId);
+            skippedBatches.push({ batchId, reason: `general_item_${gi.status}` });
+          }
+          continue;
+        }
+        restoreQtyByGi.set(giId, (restoreQtyByGi.get(giId) || 0) + Number(line.quantity || 0));
+        const giList = eligibleLinesByGi.get(giId) || [];
+        giList.push(line);
+        eligibleLinesByGi.set(giId, giList);
+        continue;
+      }
+
       const batch = batchMap.get(batchId);
       if (!batch) {
         if (!skippedSet.has(batchId)) {
@@ -2033,6 +2088,39 @@ export async function executeCancelSaleTx(
           balanceAfter: runningBalance,
           referenceType: 'sale_cancel',
           referenceId: sale.saleId || parsed.saleId,
+          createdByUid: caller.uid,
+          createdAt: nowFs,
+        });
+      }
+    }
+
+    for (const [giId, totalRestoreQty] of restoreQtyByGi.entries()) {
+      const gi = generalItemMap.get(giId)!;
+      const startQ = typeof gi.currentStockQty === 'number' ? Math.max(0, gi.currentStockQty) : 0;
+      const finalQ = Math.min(1000000, startQ + totalRestoreQty);
+
+      tx.update(store.collection('generalItems').doc(giId), {
+        currentStockQty: finalQ,
+        updatedAt: nowFs,
+      });
+      restoredBatches.push(`GI_${giId}`);
+
+      let runningBalance = startQ;
+      const linesForGi = eligibleLinesByGi.get(giId) || [];
+      for (const line of linesForGi) {
+        runningBalance = Math.min(1000000, runningBalance + Number(line.quantity || 0));
+        const giMvRef = store.collection('generalItemMovements').doc();
+        tx.set(giMvRef, {
+          movementId: giMvRef.id,
+          pharmacyId,
+          branchId: gi.branchId || sale.branchId || null,
+          itemId: giId,
+          itemNameSnapshot: String(gi.name || '').slice(0, 160),
+          type: 'sale_cancel_in',
+          quantityDelta: Number(line.quantity || 0),
+          balanceAfter: runningBalance,
+          referenceId: sale.saleId || parsed.saleId,
+          reason: parsed.reason,
           createdByUid: caller.uid,
           createdAt: nowFs,
         });

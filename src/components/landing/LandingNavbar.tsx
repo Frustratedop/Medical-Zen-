@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Store, LogIn, ArrowRight, Menu, X, ShieldCheck } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Store, LogIn, ArrowRight, Menu, X } from 'lucide-react';
 
 interface LandingNavbarProps {
   onSignIn: () => void;
@@ -8,6 +8,29 @@ interface LandingNavbarProps {
 
 export const LandingNavbar: React.FC<LandingNavbarProps> = ({ onSignIn, onGetStarted }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const header = useRef<HTMLElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const dismiss = (event: Event) => {
+      if (!header.current?.contains(event.target as Node)) setMobileMenuOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMobileMenuOpen(false);
+        toggle.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [mobileMenuOpen]);
 
   const scrollToSection = (id: string) => {
     setMobileMenuOpen(false);
@@ -18,12 +41,12 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({ onSignIn, onGetSta
   };
 
   return (
-    <header className="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-slate-200">
+    <header ref={header} className="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
         {/* Brand Logo */}
         <button
           type="button"
-          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          onClick={() => { setMobileMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
           aria-label="Medical Zen — back to top"
           className="flex items-center gap-2.5 cursor-pointer shrink-0 text-left rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-600/40"
         >
@@ -79,6 +102,8 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({ onSignIn, onGetSta
         <button
           type="button"
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+          ref={toggle}
+          aria-controls={mobileMenuOpen ? 'landing-menu' : undefined}
           aria-expanded={mobileMenuOpen}
           className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition"
           aria-label="Toggle menu"
@@ -89,7 +114,7 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({ onSignIn, onGetSta
 
       {/* Mobile / Tablet Dropdown Menu */}
       {mobileMenuOpen && (
-        <div className="lg:hidden bg-white border-b border-slate-200 px-4 pt-2 pb-6 space-y-1.5 shadow-lg">
+        <div id="landing-menu" className="absolute inset-x-0 top-full max-h-[calc(100dvh-4.1rem)] overflow-y-auto overscroll-contain lg:hidden bg-white border-b border-slate-200 px-4 pt-2 pb-6 space-y-1.5 shadow-lg">
           <button
             type="button"
             onClick={() => scrollToSection('features')}

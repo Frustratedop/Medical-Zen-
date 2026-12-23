@@ -33,10 +33,13 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.runBranchMigration = exports.approveReorderDraftPos = exports.cancelStockTransfer = exports.receiveStockTransfer = exports.dispatchStockTransfer = exports.adjustInventoryStock = exports.confirmProductPackaging = exports.RunBranchMigrationSchema = exports.ApproveReorderDraftPosSchema = exports.CancelStockTransferSchema = exports.ReceiveStockTransferSchema = exports.DispatchStockTransferSchema = exports.AdjustInventoryStockSchema = exports.ConfirmProductPackagingSchema = exports.PackagingUnitConfigSchema = void 0;
+exports.runBranchMigration = exports.approveReorderDraftPos = exports.cancelStockTransfer = exports.receiveStockTransfer = exports.dispatchStockTransfer = exports.rejectStockAdjustmentRequest = exports.approveStockAdjustmentRequest = exports.createStockAdjustmentRequest = exports.adjustInventoryStock = exports.confirmProductPackaging = exports.RunBranchMigrationSchema = exports.ApproveReorderDraftPosSchema = exports.CancelStockTransferSchema = exports.ReceiveStockTransferSchema = exports.DispatchStockTransferSchema = exports.RejectStockAdjustmentRequestSchema = exports.ApproveStockAdjustmentRequestSchema = exports.CreateStockAdjustmentRequestSchema = exports.AdjustInventoryStockSchema = exports.ConfirmProductPackagingSchema = exports.PackagingUnitConfigSchema = void 0;
 exports.assertMemberBranchAccess = assertMemberBranchAccess;
 exports.executeConfirmProductPackagingTx = executeConfirmProductPackagingTx;
 exports.executeAdjustInventoryStockTx = executeAdjustInventoryStockTx;
+exports.executeCreateStockAdjustmentRequestTx = executeCreateStockAdjustmentRequestTx;
+exports.executeApproveStockAdjustmentRequestTx = executeApproveStockAdjustmentRequestTx;
+exports.executeRejectStockAdjustmentRequestTx = executeRejectStockAdjustmentRequestTx;
 exports.executeDispatchStockTransferTx = executeDispatchStockTransferTx;
 exports.executeReceiveStockTransferTx = executeReceiveStockTransferTx;
 exports.executeCancelStockTransferTx = executeCancelStockTransferTx;
@@ -123,10 +126,48 @@ exports.AdjustInventoryStockSchema = zod_1.z
         'supplier_return',
         'inward_correction',
     ]),
-    referenceDocument: zod_1.z.string().min(2).max(120),
+    referenceDocument: zod_1.z.string().min(2).max(120).optional(),
     notes: zod_1.z.string().max(300).nullable().optional(),
     markBatchStatus: zod_1.z.enum(['active', 'quarantined', 'written_off', 'returned']).optional(),
     idempotencyKey: zod_1.z.string().min(8).max(128),
+})
+    .strict();
+exports.CreateStockAdjustmentRequestSchema = zod_1.z
+    .object({
+    pharmacyId: zod_1.z.string().min(1),
+    batchId: zod_1.z.string().min(1),
+    requestedQuantity: zod_1.z.number().int().min(0).max(10000000),
+    reason: zod_1.z.enum([
+        'damage',
+        'physical_count_mismatch',
+        'expired_stock',
+        'recalled_stock',
+        'theft_or_loss',
+        'supplier_return',
+        'inward_correction',
+    ]),
+    notes: zod_1.z.string().max(300).nullable().optional(),
+    markBatchStatus: zod_1.z.enum(['active', 'quarantined', 'written_off', 'returned']).nullable().optional(),
+    selectedBranchId: zod_1.z.string().max(128).nullable().optional(),
+    defaultBranchId: zod_1.z.string().max(128).nullable().optional(),
+    idempotencyKey: zod_1.z.string().min(8).max(128),
+})
+    .strict();
+exports.ApproveStockAdjustmentRequestSchema = zod_1.z
+    .object({
+    pharmacyId: zod_1.z.string().min(1),
+    requestId: zod_1.z.string().min(1).max(128),
+    selectedBranchId: zod_1.z.string().max(128).nullable().optional(),
+    defaultBranchId: zod_1.z.string().max(128).nullable().optional(),
+})
+    .strict();
+exports.RejectStockAdjustmentRequestSchema = zod_1.z
+    .object({
+    pharmacyId: zod_1.z.string().min(1),
+    requestId: zod_1.z.string().min(1).max(128),
+    rejectionReason: zod_1.z.string().trim().min(2).max(300),
+    selectedBranchId: zod_1.z.string().max(128).nullable().optional(),
+    defaultBranchId: zod_1.z.string().max(128).nullable().optional(),
 })
     .strict();
 exports.DispatchStockTransferSchema = zod_1.z
@@ -350,7 +391,8 @@ async function executeAdjustInventoryStockTx(store, caller, rawData) {
         const adjRef = store.collection('inventoryAdjustments').doc();
         const movRef = store.collection('stockMovements').doc();
         const prodName = prodSnap?.exists ? String(prodSnap.data()?.name || batchData.productId) : String(batchData.productId);
-        const cleanRefDoc = parsed.referenceDocument.trim();
+        const cleanRefDoc = parsed.referenceDocument?.trim() ||
+            `ADJ-${(0, inventoryTransactions_1.getKolkataDateStr)(store.nowMs()).replace(/-/g, '')}-${hashKey(parsed.idempotencyKey).slice(0, 6).toUpperCase()}`;
         tx.update(batchRef, {
             quantityOnHand: parsed.adjustedQuantity,
             status: nextBatchStatus,
@@ -422,6 +464,421 @@ async function executeAdjustInventoryStockTx(store, caller, rawData) {
             previousQuantity,
             adjustedQuantity: parsed.adjustedQuantity,
             quantityDelta,
+        };
+    });
+}
+// ============================================================================
+// 2B. Stock Adjustment Requests & Authorization Queue (Create / Approve / Reject)
+// ============================================================================
+function sanitizeRequestKeyPart(raw) {
+    return String(raw || '')
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, '')
+        .slice(0, 80);
+}
+function assertTxBranchIsolation(params) {
+    const { pharmacyId, recordBranchId, branchSnap, selectedBranchId, defaultBranchId, label } = params;
+    if (recordBranchId) {
+        if (!branchSnap || !branchSnap.exists) {
+            throw new https_1.HttpsError('failed-precondition', `${label} references an unknown branch (${recordBranchId}).`);
+        }
+        const brData = branchSnap.data() || {};
+        if (brData.pharmacyId !== pharmacyId) {
+            throw new https_1.HttpsError('permission-denied', `${label} branch does not belong to this pharmacy.`);
+        }
+        if (brData.status !== 'active') {
+            throw new https_1.HttpsError('failed-precondition', `${label} branch is archived and cannot be modified.`);
+        }
+    }
+    if (selectedBranchId && selectedBranchId !== 'ALL') {
+        const matches = recordBranchId
+            ? recordBranchId === selectedBranchId
+            : !defaultBranchId || selectedBranchId === defaultBranchId;
+        if (!matches) {
+            throw new https_1.HttpsError('permission-denied', `${label} belongs to a different branch. Switch to its branch to authorize.`);
+        }
+    }
+}
+async function executeCreateStockAdjustmentRequestTx(store, caller, rawData) {
+    if (!caller.emailVerified) {
+        throw new https_1.HttpsError('unauthenticated', 'Verified email is required.');
+    }
+    const parsed = exports.CreateStockAdjustmentRequestSchema.parse(rawData);
+    const cleanKey = sanitizeRequestKeyPart(parsed.idempotencyKey);
+    if (cleanKey.length < 8) {
+        throw new https_1.HttpsError('invalid-argument', 'Valid idempotencyKey is required.');
+    }
+    const requestId = `${parsed.pharmacyId}_adjreq_${cleanKey}`.slice(0, 128);
+    return await store.runTransaction(async (tx) => {
+        const memSnap = await tx.getDoc(store.collection('memberships').doc(`${parsed.pharmacyId}_${caller.uid}`));
+        const pharmacySnap = await tx.getDoc(store.collection('pharmacies').doc(parsed.pharmacyId));
+        const batchRef = store.collection('batches').doc(parsed.batchId);
+        const batchSnap = await tx.getDoc(batchRef);
+        const reqRef = store.collection('stockAdjustmentRequests').doc(requestId);
+        const reqSnap = await tx.getDoc(reqRef);
+        const batchData = batchSnap.exists ? batchSnap.data() : undefined;
+        const prodSnap = batchData?.productId
+            ? await tx.getDoc(store.collection('products').doc(String(batchData.productId)))
+            : null;
+        const recordBranchId = batchData?.branchId || null;
+        const branchSnap = recordBranchId
+            ? await tx.getDoc(store.collection('branches').doc(recordBranchId))
+            : null;
+        const { member } = assertTxMemberAndSub(caller, memSnap, pharmacySnap);
+        assertMemberBranchAccess(member, recordBranchId);
+        if (reqSnap.exists && reqSnap.data()) {
+            const existing = reqSnap.data();
+            if (existing.pharmacyId === parsed.pharmacyId && existing.batchId === parsed.batchId) {
+                return {
+                    success: true,
+                    requestId,
+                    requestNumber: String(existing.requestNumber || requestId),
+                    currentQuantitySnapshot: Number(existing.currentQuantitySnapshot ?? 0),
+                    requestedQuantity: Number(existing.requestedQuantity ?? parsed.requestedQuantity),
+                    quantityDelta: Number(existing.quantityDelta ?? 0),
+                    status: 'pending',
+                    idempotentReplay: true,
+                };
+            }
+            throw new https_1.HttpsError('failed-precondition', 'Idempotency key already used for a different stock adjustment request.');
+        }
+        if (!batchData) {
+            throw new https_1.HttpsError('not-found', 'Batch not found.');
+        }
+        if (batchData.pharmacyId !== parsed.pharmacyId) {
+            throw new https_1.HttpsError('permission-denied', 'Batch does not belong to this pharmacy.');
+        }
+        assertTxBranchIsolation({
+            pharmacyId: parsed.pharmacyId,
+            recordBranchId,
+            branchSnap,
+            selectedBranchId: parsed.selectedBranchId ?? null,
+            defaultBranchId: parsed.defaultBranchId ?? member.defaultBranchId ?? null,
+            label: 'Target batch',
+        });
+        if (batchData.status === 'written_off' || batchData.status === 'returned') {
+            throw new https_1.HttpsError('failed-precondition', `Batch ${batchData.batchNumber} is in terminal status ${batchData.status} and cannot be adjusted.`);
+        }
+        const currentQuantitySnapshot = typeof batchData.quantityOnHand === 'number' && Number.isSafeInteger(batchData.quantityOnHand)
+            ? batchData.quantityOnHand
+            : 0;
+        const quantityDelta = parsed.requestedQuantity - currentQuantitySnapshot;
+        if (quantityDelta === 0) {
+            throw new https_1.HttpsError('failed-precondition', 'Requested quantity equals current stock on hand; no adjustment needed.');
+        }
+        if (DECREASE_ONLY_REASONS.has(parsed.reason) && quantityDelta > 0) {
+            throw new https_1.HttpsError('failed-precondition', `Adjustment reason "${parsed.reason}" cannot increase stock quantity.`);
+        }
+        const nowFs = store.serverTimestamp();
+        const requestNumber = `ADJ-${(0, inventoryTransactions_1.getKolkataDateStr)(store.nowMs()).replace(/-/g, '')}-${hashKey(requestId)
+            .slice(0, 6)
+            .toUpperCase()}`;
+        const productNameSnapshot = prodSnap?.exists
+            ? String(prodSnap.data()?.name || batchData.productId).slice(0, 160)
+            : String(batchData.productId).slice(0, 160);
+        const requesterName = caller.name?.trim() ||
+            (memSnap.data()?.name ? String(memSnap.data().name).trim() : null) ||
+            caller.email ||
+            caller.uid;
+        tx.set(reqRef, {
+            requestId,
+            requestNumber,
+            idempotencyKey: parsed.idempotencyKey,
+            pharmacyId: parsed.pharmacyId,
+            branchId: recordBranchId,
+            productId: String(batchData.productId),
+            productNameSnapshot,
+            batchId: parsed.batchId,
+            batchNumberSnapshot: String(batchData.batchNumber || ''),
+            expiryDateSnapshot: String(batchData.expiryDate || ''),
+            currentQuantitySnapshot,
+            requestedQuantity: parsed.requestedQuantity,
+            quantityDelta,
+            reason: parsed.reason,
+            notes: parsed.notes?.trim() || null,
+            markBatchStatus: parsed.markBatchStatus ?? null,
+            status: 'pending',
+            requestedByUid: caller.uid,
+            requestedByEmail: caller.email || null,
+            requestedByName: requesterName,
+            reviewedByUid: null,
+            reviewedByEmail: null,
+            reviewedByName: null,
+            reviewedAt: null,
+            rejectionReason: null,
+            approvedAdjustmentId: null,
+            approvedMovementId: null,
+            createdAt: nowFs,
+            updatedAt: nowFs,
+        });
+        return {
+            success: true,
+            requestId,
+            requestNumber,
+            currentQuantitySnapshot,
+            requestedQuantity: parsed.requestedQuantity,
+            quantityDelta,
+            status: 'pending',
+        };
+    });
+}
+async function executeApproveStockAdjustmentRequestTx(store, caller, rawData) {
+    if (!caller.emailVerified) {
+        throw new https_1.HttpsError('unauthenticated', 'Verified email is required.');
+    }
+    const parsed = exports.ApproveStockAdjustmentRequestSchema.parse(rawData);
+    return await store.runTransaction(async (tx) => {
+        const memSnap = await tx.getDoc(store.collection('memberships').doc(`${parsed.pharmacyId}_${caller.uid}`));
+        const pharmacySnap = await tx.getDoc(store.collection('pharmacies').doc(parsed.pharmacyId));
+        const reqRef = store.collection('stockAdjustmentRequests').doc(parsed.requestId);
+        const reqSnap = await tx.getDoc(reqRef);
+        const reqData = reqSnap.exists ? reqSnap.data() : undefined;
+        const batchRef = reqData?.batchId
+            ? store.collection('batches').doc(String(reqData.batchId))
+            : null;
+        const batchSnap = batchRef ? await tx.getDoc(batchRef) : null;
+        const batchData = batchSnap?.exists ? batchSnap.data() : undefined;
+        const prodSnap = batchData?.productId
+            ? await tx.getDoc(store.collection('products').doc(String(batchData.productId)))
+            : null;
+        const recordBranchId = reqData?.branchId || null;
+        const branchSnap = recordBranchId
+            ? await tx.getDoc(store.collection('branches').doc(recordBranchId))
+            : null;
+        const { member } = assertTxMemberAndSub(caller, memSnap, pharmacySnap);
+        if (!reqData) {
+            throw new https_1.HttpsError('not-found', 'Stock adjustment request not found.');
+        }
+        if (reqData.pharmacyId !== parsed.pharmacyId) {
+            throw new https_1.HttpsError('permission-denied', 'Stock adjustment request does not belong to this pharmacy.');
+        }
+        assertMemberBranchAccess(member, recordBranchId);
+        assertTxBranchIsolation({
+            pharmacyId: parsed.pharmacyId,
+            recordBranchId,
+            branchSnap,
+            selectedBranchId: parsed.selectedBranchId ?? null,
+            defaultBranchId: parsed.defaultBranchId ?? member.defaultBranchId ?? null,
+            label: 'Stock adjustment request',
+        });
+        if (reqData.status === 'approved') {
+            throw new https_1.HttpsError('already-exists', 'This stock adjustment request has already been approved.');
+        }
+        if (reqData.status === 'rejected') {
+            throw new https_1.HttpsError('failed-precondition', 'Rejected stock adjustment requests cannot be approved.');
+        }
+        if (reqData.status !== 'pending') {
+            throw new https_1.HttpsError('failed-precondition', `Cannot approve request with status "${String(reqData.status)}".`);
+        }
+        if (!batchRef || !batchData) {
+            throw new https_1.HttpsError('not-found', 'Target batch not found.');
+        }
+        if (batchData.pharmacyId !== parsed.pharmacyId) {
+            throw new https_1.HttpsError('permission-denied', 'Target batch does not belong to this pharmacy.');
+        }
+        if ((batchData.branchId || null) !== recordBranchId) {
+            throw new https_1.HttpsError('permission-denied', 'Target batch branch mismatch.');
+        }
+        if (batchData.status === 'written_off' || batchData.status === 'returned') {
+            throw new https_1.HttpsError('failed-precondition', `Batch ${batchData.batchNumber} is in terminal status ${batchData.status} and cannot be adjusted.`);
+        }
+        const previousQuantity = typeof batchData.quantityOnHand === 'number' && Number.isSafeInteger(batchData.quantityOnHand)
+            ? batchData.quantityOnHand
+            : 0;
+        const snapshotQty = Number(reqData.currentQuantitySnapshot ?? 0);
+        if (previousQuantity !== snapshotQty) {
+            throw new https_1.HttpsError('aborted', `Stock changed concurrently from ${snapshotQty} to ${previousQuantity} since request creation. Reject this request and submit a new one.`);
+        }
+        const requestedQuantity = Number(reqData.requestedQuantity);
+        if (!Number.isSafeInteger(requestedQuantity) || requestedQuantity < 0) {
+            throw new https_1.HttpsError('failed-precondition', 'Invalid requested quantity on request record.');
+        }
+        const quantityDelta = requestedQuantity - previousQuantity;
+        if (quantityDelta === 0) {
+            throw new https_1.HttpsError('failed-precondition', 'Requested quantity equals current stock on hand.');
+        }
+        const reason = String(reqData.reason);
+        if (DECREASE_ONLY_REASONS.has(reason) && quantityDelta > 0) {
+            throw new https_1.HttpsError('failed-precondition', `Adjustment reason "${reason}" cannot increase stock quantity.`);
+        }
+        const movementType = reason === 'supplier_return'
+            ? 'return_out'
+            : DECREASE_ONLY_REASONS.has(reason)
+                ? 'write_off'
+                : 'adjustment';
+        const nextBatchStatus = reqData.markBatchStatus ||
+            (requestedQuantity === 0 && reason === 'expired_stock'
+                ? 'written_off'
+                : requestedQuantity === 0 && reason === 'supplier_return'
+                    ? 'returned'
+                    : batchData.status || 'active');
+        const nowFs = store.serverTimestamp();
+        const adjRef = store.collection('inventoryAdjustments').doc();
+        const movRef = store.collection('stockMovements').doc();
+        const requestNumber = String(reqData.requestNumber || parsed.requestId);
+        const prodName = prodSnap?.exists
+            ? String(prodSnap.data()?.name || reqData.productNameSnapshot || batchData.productId)
+            : String(reqData.productNameSnapshot || batchData.productId);
+        const reviewerName = caller.name?.trim() ||
+            (memSnap.data()?.name ? String(memSnap.data().name).trim() : null) ||
+            caller.email ||
+            caller.uid;
+        tx.update(batchRef, {
+            quantityOnHand: requestedQuantity,
+            status: nextBatchStatus,
+            updatedAt: nowFs,
+        });
+        tx.set(movRef, {
+            id: movRef.id,
+            pharmacyId: parsed.pharmacyId,
+            branchId: recordBranchId,
+            batchId: String(reqData.batchId),
+            productId: String(batchData.productId),
+            type: movementType,
+            quantityDelta,
+            previousQuantity,
+            balanceAfter: requestedQuantity,
+            referenceType: 'inventory_adjustment',
+            referenceId: adjRef.id,
+            referenceDocument: requestNumber,
+            reason: `${reason}${reqData.notes ? `: ${String(reqData.notes).trim()}` : ''}`,
+            createdByUid: caller.uid,
+            createdAt: nowFs,
+        });
+        tx.set(adjRef, {
+            adjustmentId: adjRef.id,
+            requestId: parsed.requestId,
+            pharmacyId: parsed.pharmacyId,
+            branchId: recordBranchId,
+            productId: String(batchData.productId),
+            productNameSnapshot: prodName,
+            batchId: String(reqData.batchId),
+            batchNumberSnapshot: String(batchData.batchNumber || reqData.batchNumberSnapshot || ''),
+            previousQuantity,
+            adjustedQuantity: requestedQuantity,
+            quantityDelta,
+            reason,
+            referenceDocument: requestNumber,
+            notes: reqData.notes ? String(reqData.notes).trim() : null,
+            movementId: movRef.id,
+            adjustedByUid: caller.uid,
+            createdAt: nowFs,
+        });
+        tx.update(reqRef, {
+            status: 'approved',
+            reviewedByUid: caller.uid,
+            reviewedByEmail: caller.email || null,
+            reviewedByName: reviewerName,
+            reviewedAt: nowFs,
+            rejectionReason: null,
+            approvedAdjustmentId: adjRef.id,
+            approvedMovementId: movRef.id,
+            updatedAt: nowFs,
+        });
+        tx.set(store.collection('auditLogs').doc(), {
+            pharmacyId: parsed.pharmacyId,
+            actorUid: caller.uid,
+            action: 'inventory_adjustment_approved',
+            entityType: 'adjustment_request',
+            entityId: parsed.requestId,
+            before: { status: 'pending', quantityOnHand: previousQuantity, batchStatus: batchData.status },
+            after: { status: 'approved', quantityOnHand: requestedQuantity, batchStatus: nextBatchStatus },
+            details: {
+                requestNumber,
+                batchId: String(reqData.batchId),
+                adjustmentId: adjRef.id,
+                movementId: movRef.id,
+                reason,
+            },
+            createdAt: nowFs,
+        });
+        return {
+            success: true,
+            requestId: parsed.requestId,
+            requestNumber,
+            adjustmentId: adjRef.id,
+            movementId: movRef.id,
+            previousQuantity,
+            adjustedQuantity: requestedQuantity,
+            quantityDelta,
+        };
+    });
+}
+async function executeRejectStockAdjustmentRequestTx(store, caller, rawData) {
+    if (!caller.emailVerified) {
+        throw new https_1.HttpsError('unauthenticated', 'Verified email is required.');
+    }
+    const parsed = exports.RejectStockAdjustmentRequestSchema.parse(rawData);
+    return await store.runTransaction(async (tx) => {
+        const memSnap = await tx.getDoc(store.collection('memberships').doc(`${parsed.pharmacyId}_${caller.uid}`));
+        const pharmacySnap = await tx.getDoc(store.collection('pharmacies').doc(parsed.pharmacyId));
+        const reqRef = store.collection('stockAdjustmentRequests').doc(parsed.requestId);
+        const reqSnap = await tx.getDoc(reqRef);
+        const reqData = reqSnap.exists ? reqSnap.data() : undefined;
+        const recordBranchId = reqData?.branchId || null;
+        const branchSnap = recordBranchId
+            ? await tx.getDoc(store.collection('branches').doc(recordBranchId))
+            : null;
+        const { member } = assertTxMemberAndSub(caller, memSnap, pharmacySnap);
+        if (!reqData) {
+            throw new https_1.HttpsError('not-found', 'Stock adjustment request not found.');
+        }
+        if (reqData.pharmacyId !== parsed.pharmacyId) {
+            throw new https_1.HttpsError('permission-denied', 'Stock adjustment request does not belong to this pharmacy.');
+        }
+        assertMemberBranchAccess(member, recordBranchId);
+        assertTxBranchIsolation({
+            pharmacyId: parsed.pharmacyId,
+            recordBranchId,
+            branchSnap,
+            selectedBranchId: parsed.selectedBranchId ?? null,
+            defaultBranchId: parsed.defaultBranchId ?? member.defaultBranchId ?? null,
+            label: 'Stock adjustment request',
+        });
+        if (reqData.status === 'approved') {
+            throw new https_1.HttpsError('failed-precondition', 'Approved stock adjustment requests cannot be rejected.');
+        }
+        if (reqData.status === 'rejected') {
+            throw new https_1.HttpsError('already-exists', 'This stock adjustment request has already been rejected.');
+        }
+        if (reqData.status !== 'pending') {
+            throw new https_1.HttpsError('failed-precondition', `Cannot reject request with status "${String(reqData.status)}".`);
+        }
+        const cleanReason = parsed.rejectionReason.trim();
+        const nowFs = store.serverTimestamp();
+        const reviewerName = caller.name?.trim() ||
+            (memSnap.data()?.name ? String(memSnap.data().name).trim() : null) ||
+            caller.email ||
+            caller.uid;
+        tx.update(reqRef, {
+            status: 'rejected',
+            rejectionReason: cleanReason,
+            reviewedByUid: caller.uid,
+            reviewedByEmail: caller.email || null,
+            reviewedByName: reviewerName,
+            reviewedAt: nowFs,
+            updatedAt: nowFs,
+        });
+        tx.set(store.collection('auditLogs').doc(), {
+            pharmacyId: parsed.pharmacyId,
+            actorUid: caller.uid,
+            action: 'inventory_adjustment_rejected',
+            entityType: 'adjustment_request',
+            entityId: parsed.requestId,
+            before: { status: 'pending' },
+            after: { status: 'rejected', rejectionReason: cleanReason },
+            details: {
+                requestNumber: String(reqData.requestNumber || parsed.requestId),
+                batchId: String(reqData.batchId || ''),
+                reason: String(reqData.reason || ''),
+            },
+            createdAt: nowFs,
+        });
+        return {
+            success: true,
+            requestId: parsed.requestId,
+            status: 'rejected',
+            rejectionReason: cleanReason,
         };
     });
 }
@@ -1308,6 +1765,51 @@ exports.adjustInventoryStock = (0, https_1.onCall)({ region: FUNCTIONS_REGION, e
     return executeAdjustInventoryStockTx(firebaseAdmin_1.txStore, {
         uid: request.auth.uid,
         email: request.auth.token.email || null,
+        emailVerified: request.auth.token.email_verified === true,
+    }, parsed.data);
+});
+exports.createStockAdjustmentRequest = (0, https_1.onCall)({ region: FUNCTIONS_REGION, enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
+    if (!request.auth)
+        throw new https_1.HttpsError('unauthenticated', 'Login required.');
+    await checkRateLimit(request.auth.uid, 'createStockAdjustmentRequest', true);
+    const parsed = exports.CreateStockAdjustmentRequestSchema.safeParse(request.data);
+    if (!parsed.success) {
+        throw new https_1.HttpsError('invalid-argument', parsed.error.issues[0]?.message || 'Invalid stock adjustment request.');
+    }
+    return executeCreateStockAdjustmentRequestTx(firebaseAdmin_1.txStore, {
+        uid: request.auth.uid,
+        email: request.auth.token.email || null,
+        name: request.auth.token.name || null,
+        emailVerified: request.auth.token.email_verified === true,
+    }, parsed.data);
+});
+exports.approveStockAdjustmentRequest = (0, https_1.onCall)({ region: FUNCTIONS_REGION, enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
+    if (!request.auth)
+        throw new https_1.HttpsError('unauthenticated', 'Login required.');
+    await checkRateLimit(request.auth.uid, 'approveStockAdjustmentRequest', true);
+    const parsed = exports.ApproveStockAdjustmentRequestSchema.safeParse(request.data);
+    if (!parsed.success) {
+        throw new https_1.HttpsError('invalid-argument', parsed.error.issues[0]?.message || 'Invalid stock adjustment approval payload.');
+    }
+    return executeApproveStockAdjustmentRequestTx(firebaseAdmin_1.txStore, {
+        uid: request.auth.uid,
+        email: request.auth.token.email || null,
+        name: request.auth.token.name || null,
+        emailVerified: request.auth.token.email_verified === true,
+    }, parsed.data);
+});
+exports.rejectStockAdjustmentRequest = (0, https_1.onCall)({ region: FUNCTIONS_REGION, enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
+    if (!request.auth)
+        throw new https_1.HttpsError('unauthenticated', 'Login required.');
+    await checkRateLimit(request.auth.uid, 'rejectStockAdjustmentRequest', true);
+    const parsed = exports.RejectStockAdjustmentRequestSchema.safeParse(request.data);
+    if (!parsed.success) {
+        throw new https_1.HttpsError('invalid-argument', parsed.error.issues[0]?.message || 'Invalid stock adjustment rejection payload.');
+    }
+    return executeRejectStockAdjustmentRequestTx(firebaseAdmin_1.txStore, {
+        uid: request.auth.uid,
+        email: request.auth.token.email || null,
+        name: request.auth.token.name || null,
         emailVerified: request.auth.token.email_verified === true,
     }, parsed.data);
 });

@@ -79,6 +79,13 @@ export const en = {
   'shell.returnPos': 'Return to Billing POS',
 
   // Auth & Onboarding
+  'auth.home': 'Back to Website',
+  'auth.back': 'Back',
+  'auth.title': 'Sign In to Medical Zen',
+  'auth.description': 'Use your Google account to access your pharmacy inventory, POS billing, batches, and reports.',
+  'auth.setup': 'First time here? Enter your pharmacy details after you sign in.',
+  'auth.privacy': 'Use the Google account linked to your pharmacy.',
+  'auth.rights': 'All rights reserved.',
   'auth.verifiedEmailTitle': 'Verified Email Required',
   'auth.verifiedEmailBody': 'Your account ({email}) does not have a verified Google email claim. Medical Zen requires a verified Google account to access live pharmacy records.',
   'auth.recheckSession': 'Re-check Session',
@@ -290,8 +297,8 @@ export const en = {
   'catalogue.title': 'Medicine Catalogue Search',
 
   // Settings
-  'settings.title': 'Pharmacy Settings & Team',
-  'settings.subtitle': 'Store compliance, GST classifications, counter language, thermal printers, and staff access.',
+  'settings.title': 'Pharmacy Settings',
+  'settings.subtitle': 'Manage GST, language, printing and pharmacy preferences.',
   'settings.languageTitle': 'Counter Language & Formatting',
   'settings.languageDesc': 'Switch the counter interface language. Numbers, INR currency (₹), and IST dates automatically follow Indian formatting.',
   'settings.printerTitle': 'Receipt Printers & ESC/POS Hardware',

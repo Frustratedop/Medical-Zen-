@@ -63,8 +63,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHome }) => {
           className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-700 hover:text-teal-700 transition min-h-[44px] px-2 rounded-xl"
         >
           <ArrowLeft className="w-4 h-4 shrink-0" />
-          <span className="hidden sm:inline">Back to Website</span>
-          <span className="sm:hidden">Back</span>
+          <span className="hidden sm:inline">{t('auth.home')}</span>
+          <span className="sm:hidden">{t('auth.back')}</span>
         </button>
 
         <div className="flex items-center gap-2">
@@ -83,6 +83,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHome }) => {
               <button
                 key={loc.code}
                 type="button"
+                aria-pressed={locale === loc.code}
+                aria-label={loc.nativeName}
                 onClick={() => setLocale(loc.code)}
                 className={`px-2.5 py-1.5 text-[11px] font-semibold rounded-lg transition min-h-[36px] ${
                   locale === loc.code
@@ -105,10 +107,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHome }) => {
               <LogIn className="w-6 h-6" />
             </div>
             <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-              Sign In to Medical Zen
+              {t('auth.title')}
             </h1>
             <p className="text-xs text-slate-500 leading-relaxed">
-              Use your Google account to access your pharmacy inventory, POS billing, batches, and reports.
+              {t('auth.description')}
             </p>
           </div>
 
@@ -157,22 +159,22 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHome }) => {
             className="w-full py-3 px-4 bg-white hover:bg-slate-50 active:scale-[0.99] border border-slate-300 disabled:opacity-60 text-slate-900 font-semibold text-sm rounded-xl flex items-center justify-center gap-3 shadow-xs transition min-h-[48px]"
           >
             <GoogleGlyph />
-            <span>{authBusy ? t('nav.signingIn') : 'Continue with Google'}</span>
+            <span>{authBusy ? t('nav.signingIn') : t('auth.googleSignIn')}</span>
           </button>
 
           <p className="text-[11px] text-slate-500 text-center leading-relaxed">
-            New pharmacies are automatically created during onboarding after you sign in with Google.
+            {t('auth.setup')}
           </p>
 
           <div className="pt-3 border-t border-slate-100 flex items-center gap-2 text-xs text-teal-800 bg-teal-50/60 border border-teal-100 rounded-xl px-3 py-2.5 font-medium">
             <ShieldCheck className="w-4 h-4 shrink-0 text-teal-700" />
-            <span>Google Sign-In only &bull; Verified ownership &amp; isolated Firestore tenancy.</span>
+            <span>{t('auth.privacy')}</span>
           </div>
         </div>
       </main>
 
       <footer className="py-4 text-center text-xs text-slate-400 border-t border-slate-200 bg-white">
-        &copy; {new Date().getFullYear()} Medical Zen Pharmacy POS &bull; All rights reserved.
+        &copy; {new Date().getFullYear()} Medical Zen Pharmacy POS &bull; {t('auth.rights')}
       </footer>
     </div>
   );

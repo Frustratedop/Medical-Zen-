@@ -1,8 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getPharmacySubscriptionStatus = exports.adminListUsers = exports.adminListPlatformAuditLogs = exports.adminUpdatePharmacyMembership = exports.adminGetPharmacyDetails = exports.AdminPharmacyIdSchema = exports.adminListPharmacies = exports.adminCheckStatus = exports.AdminUpdateMembershipSchema = exports.PLAN_STAFF_LIMITS = void 0;
-exports.evaluateSubscriptionRecord = evaluateSubscriptionRecord;
-exports.assertSubscriptionOperational = assertSubscriptionOperational;
+exports.getPharmacySubscriptionStatus = exports.adminListUsers = exports.adminListPlatformAuditLogs = exports.adminUpdatePharmacyMembership = exports.adminGetPharmacyDetails = exports.AdminPharmacyIdSchema = exports.adminListPharmacies = exports.adminCheckStatus = exports.AdminUpdateMembershipSchema = exports.PLAN_STAFF_LIMITS = exports.evaluateSubscriptionRecord = exports.assertSubscriptionOperational = void 0;
 exports.assertPlatformAdminSnapshot = assertPlatformAdminSnapshot;
 exports.executeAdminUpdateMembershipTx = executeAdminUpdateMembershipTx;
 exports.runExpiredSubscriptionSweep = runExpiredSubscriptionSweep;
@@ -10,6 +8,8 @@ const https_1 = require("firebase-functions/v2/https");
 const zod_1 = require("zod");
 const firebaseAdmin_1 = require("./firebaseAdmin");
 const authPolicy_1 = require("./authPolicy");
+Object.defineProperty(exports, "assertSubscriptionOperational", { enumerable: true, get: function () { return authPolicy_1.assertSubscriptionOperational; } });
+Object.defineProperty(exports, "evaluateSubscriptionRecord", { enumerable: true, get: function () { return authPolicy_1.evaluateSubscriptionRecord; } });
 const FUNCTIONS_REGION = 'asia-northeast1';
 const ENFORCE_APP_CHECK = process.env.FUNCTIONS_ENFORCE_APPCHECK === 'true';
 exports.PLAN_STAFF_LIMITS = {
@@ -18,103 +18,8 @@ exports.PLAN_STAFF_LIMITS = {
     professional: 1,
     enterprise: 1,
 };
-function toMillis(val) {
-    if (!val)
-        return null;
-    if (typeof val === 'number' && Number.isFinite(val))
-        return val;
-    if (typeof val === 'string') {
-        const ms = Date.parse(val);
-        return Number.isFinite(ms) ? ms : null;
-    }
-    if (typeof val?.toMillis === 'function') {
-        const ms = val.toMillis();
-        return Number.isFinite(ms) ? ms : null;
-    }
-    if (typeof val?.seconds === 'number') {
-        return val.seconds * 1000 + Math.floor((val.nanoseconds || 0) / 1e6);
-    }
-    if (typeof val?._seconds === 'number') {
-        return val._seconds * 1000 + Math.floor((val._nanoseconds || 0) / 1e6);
-    }
-    return null;
-}
-function toIsoString(val) {
-    const ms = toMillis(val);
-    return ms !== null ? new Date(ms).toISOString() : null;
-}
-function evaluateSubscriptionRecord(pharmacy, nowMs = Date.now()) {
-    if (!pharmacy) {
-        return {
-            rawStatus: 'inactive',
-            effectiveStatus: 'inactive',
-            isOperational: false,
-            blockCode: 'subscription_inactive',
-            expiresAtIso: null,
-        };
-    }
-    const raw = pharmacy.subscriptionStatus || 'trial';
-    const expiresMs = toMillis(pharmacy.membershipExpiresAt) ?? toMillis(pharmacy.trialEndsAt);
-    const expiresAtIso = expiresMs !== null ? new Date(expiresMs).toISOString() : null;
-    if (raw === 'pending_approval') {
-        return {
-            rawStatus: raw,
-            effectiveStatus: 'pending_approval',
-            isOperational: false,
-            blockCode: 'subscription_pending_approval',
-            expiresAtIso,
-        };
-    }
-    if (raw === 'suspended') {
-        return {
-            rawStatus: raw,
-            effectiveStatus: 'suspended',
-            isOperational: false,
-            blockCode: 'subscription_suspended',
-            expiresAtIso,
-        };
-    }
-    if (raw === 'inactive') {
-        return {
-            rawStatus: raw,
-            effectiveStatus: 'inactive',
-            isOperational: false,
-            blockCode: 'subscription_inactive',
-            expiresAtIso,
-        };
-    }
-    if (raw === 'expired') {
-        return {
-            rawStatus: raw,
-            effectiveStatus: 'expired',
-            isOperational: false,
-            blockCode: 'subscription_inactive',
-            expiresAtIso,
-        };
-    }
-    if (expiresMs !== null && nowMs > expiresMs) {
-        return {
-            rawStatus: raw,
-            effectiveStatus: 'expired',
-            isOperational: false,
-            blockCode: 'subscription_inactive',
-            expiresAtIso,
-        };
-    }
-    return {
-        rawStatus: raw,
-        effectiveStatus: raw,
-        isOperational: true,
-        blockCode: null,
-        expiresAtIso,
-    };
-}
-function assertSubscriptionOperational(pharmacy, nowMs = Date.now()) {
-    const result = evaluateSubscriptionRecord(pharmacy, nowMs);
-    if (!result.isOperational) {
-        throw new https_1.HttpsError('failed-precondition', result.blockCode || 'subscription_inactive');
-    }
-}
+const toMillis = authPolicy_1.toServerMillis;
+const toIsoString = authPolicy_1.toServerIsoString;
 function assertPlatformAdminSnapshot(adminSnap, auth, env = process.env) {
     const emailVerified = auth?.emailVerified === true || auth?.token?.email_verified === true;
     if (!auth?.uid || !emailVerified) {
@@ -208,10 +113,11 @@ async function executeAdminUpdateMembershipTx(store, caller, rawInput, options) 
             throw new https_1.HttpsError('not-found', 'Pharmacy not found.');
         }
         const before = pharmacySnap.data();
-        const prevStatus = before.subscriptionStatus || 'trial';
+        const normalizedPrev = (0, authPolicy_1.normalizeServerSubscriptionStatus)(before.subscriptionStatus);
+        const prevStatus = normalizedPrev === 'invalid' ? 'inactive' : normalizedPrev;
         const prevPlan = before.planId || (prevStatus === 'active' ? 'starter' : 'trial');
-        const startMsInput = parsed.membershipStartAt ? Date.parse(parsed.membershipStartAt) : null;
-        const expiryMsInput = parsed.membershipExpiresAt ? Date.parse(parsed.membershipExpiresAt) : null;
+        const startMsInput = parsed.membershipStartAt ? toMillis(parsed.membershipStartAt) : null;
+        const expiryMsInput = parsed.membershipExpiresAt ? toMillis(parsed.membershipExpiresAt) : null;
         if (startMsInput !== null &&
             expiryMsInput !== null &&
             expiryMsInput < startMsInput) {
@@ -313,6 +219,10 @@ async function executeAdminUpdateMembershipTx(store, caller, rawInput, options) 
         if (nextPlan === 'trial' && nextExpiryMs !== null) {
             pharmacyPatch.trialEndsAt = ts(nextExpiryMs);
         }
+        else if (nextStatus === 'active' && before.trialEndsAt !== undefined) {
+            // Repair any legacy/corrupted trialEndsAt when transitioning to a paid/active term
+            pharmacyPatch.trialEndsAt = nextExpiryMs !== null ? ts(nextExpiryMs) : null;
+        }
         tx.update(pharmacyRef, pharmacyPatch);
         const historyRef = store
             .collection(`pharmacies/${parsed.pharmacyId}/membershipHistory`)
@@ -380,7 +290,8 @@ async function executeAdminUpdateMembershipTx(store, caller, rawInput, options) 
     });
 }
 function serializeAdminPharmacy(docId, data, memberCount, ownerEmailFallback, branchCount) {
-    const evalResult = evaluateSubscriptionRecord(data);
+    const evalResult = (0, authPolicy_1.evaluateSubscriptionRecord)(data);
+    const rawSubStatus = evalResult.rawStatus === 'invalid' ? 'inactive' : evalResult.rawStatus;
     return {
         pharmacyId: docId,
         name: data.name || docId,
@@ -390,10 +301,10 @@ function serializeAdminPharmacy(docId, data, memberCount, ownerEmailFallback, br
         city: data.city || '',
         state: data.state || '',
         gstin: data.gstin || null,
-        subscriptionStatus: (data.subscriptionStatus || 'trial'),
+        subscriptionStatus: rawSubStatus,
         effectiveStatus: evalResult.effectiveStatus,
-        planId: (data.planId || (data.subscriptionStatus === 'active' ? 'starter' : 'trial')),
-        paymentStatus: (data.paymentStatus || (data.subscriptionStatus === 'active' ? 'paid' : 'trial')),
+        planId: (data.planId || (rawSubStatus === 'active' ? 'starter' : 'trial')),
+        paymentStatus: (data.paymentStatus || (rawSubStatus === 'active' ? 'paid' : 'trial')),
         membershipStartAt: toIsoString(data.membershipStartAt) || toIsoString(data.createdAt),
         membershipExpiresAt: evalResult.expiresAtIso,
         trialEndsAt: toIsoString(data.trialEndsAt),
@@ -436,7 +347,7 @@ const AdminListSchema = zod_1.z
     .object({
     search: zod_1.z.string().max(120).optional(),
     statusFilter: zod_1.z
-        .enum(['all', 'pending_approval', 'trial', 'active', 'suspended', 'inactive', 'expired'])
+        .enum(['all', 'pending_approval', 'trial', 'active', 'suspended', 'inactive', 'expired', 'invalid'])
         .optional(),
     planFilter: zod_1.z.enum(['all', 'trial', 'starter', 'professional', 'enterprise']).optional(),
     limit: zod_1.z.number().int().min(1).max(200).optional(),
@@ -642,7 +553,7 @@ exports.getPharmacySubscriptionStatus = (0, https_1.onCall)({ region: FUNCTIONS_
         if (data.ownerEmail && callerEmail && String(data.ownerEmail).trim().toLowerCase() !== callerEmail) {
             throw new https_1.HttpsError('permission-denied', 'Pharmacy owner email mismatch.');
         }
-        const evalResult = evaluateSubscriptionRecord(data);
+        const evalResult = (0, authPolicy_1.evaluateSubscriptionRecord)(data);
         const isOwner = true;
         let history = [];
         if (isOwner) {
@@ -707,11 +618,13 @@ exports.getPharmacySubscriptionStatus = (0, https_1.onCall)({ region: FUNCTIONS_
         return {
             pharmacyId: pharmacySnap.id,
             name: data.name || pharmacySnap.id,
-            subscriptionStatus: data.subscriptionStatus || 'trial',
+            subscriptionStatus: evalResult.rawStatus === 'invalid' ? 'inactive' : evalResult.rawStatus,
             effectiveStatus: evalResult.effectiveStatus,
             isOperational: evalResult.isOperational,
-            planId: data.planId || (data.subscriptionStatus === 'active' ? 'starter' : 'trial'),
-            paymentStatus: data.paymentStatus || (data.subscriptionStatus === 'active' ? 'paid' : 'trial'),
+            planId: data.planId ||
+                (evalResult.rawStatus === 'active' ? 'starter' : 'trial'),
+            paymentStatus: data.paymentStatus ||
+                (evalResult.rawStatus === 'active' ? 'paid' : 'trial'),
             membershipStartAt: toIsoString(data.membershipStartAt) || toIsoString(data.createdAt),
             membershipExpiresAt: evalResult.expiresAtIso,
             suspendedReason: data.suspendedReason || null,
@@ -734,7 +647,7 @@ async function runExpiredSubscriptionSweep() {
     let expiredCount = 0;
     for (const pDoc of snap.docs) {
         const data = pDoc.data();
-        const res = evaluateSubscriptionRecord(data, nowMs);
+        const res = (0, authPolicy_1.evaluateSubscriptionRecord)(data, nowMs);
         if (res.effectiveStatus === 'expired' && data.subscriptionStatus !== 'expired') {
             const nowVal = firebaseAdmin_1.FieldValue.serverTimestamp();
             const batch = firebaseAdmin_1.db.batch();

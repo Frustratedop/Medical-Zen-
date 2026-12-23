@@ -608,13 +608,7 @@ export const MedicineSearchPage: React.FC = () => {
               </button>
             </div>
 
-            <form onSubmit={handleCreateManual} className="p-5 space-y-3.5">
-              {manualError && (
-                <div className="p-3 bg-red-50 border border-red-200 rounded-xl flex items-center gap-2 text-xs text-red-700">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{manualError}</span>
-                </div>
-              )}
+            <form onSubmit={handleCreateManual} noValidate className="p-5 space-y-3.5">
 
               <div>
                 <label htmlFor="manual-med-name" className="text-xs font-bold text-slate-700 block mb-1">
@@ -631,7 +625,7 @@ export const MedicineSearchPage: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="manual-med-generic" className="text-xs font-bold text-slate-700 block mb-1">
                     Generic Salt Formula <span className="text-red-500">*</span>
@@ -662,7 +656,7 @@ export const MedicineSearchPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="manual-med-form" className="text-xs font-bold text-slate-700 block mb-1">
                     Dosage Form <span className="text-red-500">*</span>
@@ -698,7 +692,7 @@ export const MedicineSearchPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="manual-med-pack" className="text-xs font-bold text-slate-700 block mb-1">
                     Packaging <span className="text-red-500">*</span>
@@ -729,7 +723,7 @@ export const MedicineSearchPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="manual-med-mrp" className="text-xs font-bold text-slate-700 block mb-1">
                     Selling MRP (₹) <span className="text-red-500">*</span>
@@ -763,7 +757,7 @@ export const MedicineSearchPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="manual-med-barcode" className="text-xs font-bold text-slate-700 block mb-1">
                     Barcode (Optional)
@@ -790,6 +784,13 @@ export const MedicineSearchPage: React.FC = () => {
                   </label>
                 </div>
               </div>
+
+              {manualError && (
+                <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl flex items-center gap-2 text-xs text-red-700">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{manualError}</span>
+                </div>
+              )}
 
               <div className="flex items-center gap-2 pt-3 border-t border-slate-100">
                 <button

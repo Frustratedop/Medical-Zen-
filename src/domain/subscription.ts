@@ -89,7 +89,7 @@ export const PLAN_CATALOG: Record<SubscriptionPlanId, PlanDefinition> = {
   starter: {
     id: 'starter',
     name: 'Starter',
-    priceMonthlyInr: 299,
+    priceMonthlyInr: 399,
     maxStaff: 1,
     maxBranches: 1,
     tagline: 'Ideal for single independent retail medical stores.',
@@ -113,7 +113,7 @@ export const PLAN_CATALOG: Record<SubscriptionPlanId, PlanDefinition> = {
   professional: {
     id: 'professional',
     name: 'Professional',
-    priceMonthlyInr: 499,
+    priceMonthlyInr: 999,
     maxStaff: 1,
     maxBranches: 1,
     tagline: 'For busy pharmacies needing GST reports and compliance registers.',
@@ -527,8 +527,8 @@ export function resolvePharmacyEntitlement(
   const graceCheck = inspectTimestamp(pharmacy.gracePeriodEndsAt);
 
   // Pick authoritative expiry timestamp: membershipExpiresAt takes precedence if present;
-  // fallback to trialEndsAt when membershipExpiresAt is absent.
-  const primaryExpiry = membershipExpCheck.wasPresent ? membershipExpCheck : trialEndCheck;
+  // only a trial can use trialEndsAt instead, consistent with Firestore rules.
+  const primaryExpiry = normalizedStatus === 'trial' && !membershipExpCheck.wasPresent ? trialEndCheck : membershipExpCheck;
   const expiresAtIso = primaryExpiry.iso;
   const expiresMs = primaryExpiry.ms;
   const trialEndsAtIso = trialEndCheck.iso;

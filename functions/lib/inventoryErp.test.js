@@ -189,6 +189,7 @@ function seedBasePharmacy(store) {
         nextPurchaseOrderSeq: 1,
         nextTransferSeq: 1,
         subscriptionStatus: 'active',
+        membershipExpiresAt: '2030-01-01T00:00:00.000Z',
     });
     store.seed('settings', 'ph_1', {
         pharmacyId: 'ph_1',
@@ -634,4 +635,96 @@ function seedBasePharmacy(store) {
     strict_1.default.equal(rbRes.counts.batches, 1);
     strict_1.default.equal(store.getRaw('batches', 'legacy_batch_1')?.branchId, null);
     strict_1.default.equal(store.getRaw('sales', 'legacy_sale_1')?.branchId, null);
+});
+(0, node_test_1.default)('stock adjustment request workflow auto-generates ID, approves atomically, rejects with reason, and prevents duplicate/concurrent conflicts', async () => {
+    const store = new ErpTestStore();
+    seedBasePharmacy(store);
+    // 1. Direct adjustInventoryStock works even when referenceDocument is omitted
+    const direct = await (0, inventoryErp_1.executeAdjustInventoryStockTx)(store, { uid: 'owner_1', emailVerified: true }, {
+        pharmacyId: 'ph_1',
+        batchId: 'batch_main_1',
+        adjustedQuantity: 48,
+        reason: 'damage',
+        idempotencyKey: 'adj-auto-ref-1',
+    });
+    strict_1.default.equal(direct.quantityDelta, -2);
+    const directRec = store.getRaw('inventoryAdjustments', direct.adjustmentId);
+    strict_1.default.match(String(directRec?.referenceDocument || ''), /^ADJ-\d{8}-[A-Z0-9]{6}$/);
+    // 2. Create pending request (auto-generates ID & referenceNumber)
+    const created = await (0, inventoryErp_1.executeCreateStockAdjustmentRequestTx)(store, { uid: 'owner_1', email: 'owner@ph1.test', name: 'Owner One', emailVerified: true }, {
+        pharmacyId: 'ph_1',
+        batchId: 'batch_main_1',
+        requestedQuantity: 40,
+        reason: 'physical_count_mismatch',
+        notes: 'Bin recount variance of 8 units',
+        selectedBranchId: 'br_main',
+        defaultBranchId: 'br_main',
+        idempotencyKey: 'req-0001-key',
+    });
+    strict_1.default.equal(created.status, 'pending');
+    strict_1.default.equal(created.currentQuantitySnapshot, 48);
+    strict_1.default.equal(created.quantityDelta, -8);
+    strict_1.default.match(created.requestNumber, /^ADJ-\d{8}-[A-Z0-9]{6}$/);
+    strict_1.default.equal(store.getRaw('batches', 'batch_main_1')?.quantityOnHand, 48);
+    // Replay is idempotent
+    const createdReplay = await (0, inventoryErp_1.executeCreateStockAdjustmentRequestTx)(store, { uid: 'owner_1', emailVerified: true }, {
+        pharmacyId: 'ph_1',
+        batchId: 'batch_main_1',
+        requestedQuantity: 40,
+        reason: 'physical_count_mismatch',
+        selectedBranchId: 'br_main',
+        defaultBranchId: 'br_main',
+        idempotencyKey: 'req-0001-key',
+    });
+    strict_1.default.equal(createdReplay.idempotentReplay, true);
+    strict_1.default.equal(createdReplay.requestId, created.requestId);
+    // Cross-branch approval blocked
+    await strict_1.default.rejects((0, inventoryErp_1.executeApproveStockAdjustmentRequestTx)(store, { uid: 'owner_1', emailVerified: true }, {
+        pharmacyId: 'ph_1',
+        requestId: created.requestId,
+        selectedBranchId: 'br_bandra',
+        defaultBranchId: 'br_main',
+    }), (err) => err?.code === 'permission-denied');
+    // Approve using internal requestId
+    const approved = await (0, inventoryErp_1.executeApproveStockAdjustmentRequestTx)(store, { uid: 'owner_1', email: 'owner@ph1.test', emailVerified: true }, {
+        pharmacyId: 'ph_1',
+        requestId: created.requestId,
+        selectedBranchId: 'br_main',
+        defaultBranchId: 'br_main',
+    });
+    strict_1.default.equal(approved.previousQuantity, 48);
+    strict_1.default.equal(approved.adjustedQuantity, 40);
+    strict_1.default.equal(store.getRaw('batches', 'batch_main_1')?.quantityOnHand, 40);
+    const reqAfterApprove = store.getRaw('stockAdjustmentRequests', created.requestId);
+    strict_1.default.equal(reqAfterApprove?.status, 'approved');
+    strict_1.default.equal(reqAfterApprove?.approvedAdjustmentId, approved.adjustmentId);
+    // Duplicate approval rejected
+    await strict_1.default.rejects((0, inventoryErp_1.executeApproveStockAdjustmentRequestTx)(store, { uid: 'owner_1', emailVerified: true }, { pharmacyId: 'ph_1', requestId: created.requestId }), (err) => err?.code === 'already-exists');
+    // Concurrent stock change conflict guard
+    const reqConcurrent = await (0, inventoryErp_1.executeCreateStockAdjustmentRequestTx)(store, { uid: 'owner_1', emailVerified: true }, {
+        pharmacyId: 'ph_1',
+        batchId: 'batch_main_1',
+        requestedQuantity: 35,
+        reason: 'damage',
+        idempotencyKey: 'req-concurrent-2',
+    });
+    await (0, inventoryErp_1.executeAdjustInventoryStockTx)(store, { uid: 'owner_1', emailVerified: true }, {
+        pharmacyId: 'ph_1',
+        batchId: 'batch_main_1',
+        adjustedQuantity: 38,
+        reason: 'damage',
+        idempotencyKey: 'adj-concurrent-side',
+    });
+    await strict_1.default.rejects((0, inventoryErp_1.executeApproveStockAdjustmentRequestTx)(store, { uid: 'owner_1', emailVerified: true }, { pharmacyId: 'ph_1', requestId: reqConcurrent.requestId }), (err) => err?.code === 'aborted');
+    // Reject preserves request and records reason without touching stock
+    const rejected = await (0, inventoryErp_1.executeRejectStockAdjustmentRequestTx)(store, { uid: 'owner_1', email: 'owner@ph1.test', emailVerified: true }, {
+        pharmacyId: 'ph_1',
+        requestId: reqConcurrent.requestId,
+        rejectionReason: 'Stock already updated via separate breakage log.',
+    });
+    strict_1.default.equal(rejected.status, 'rejected');
+    strict_1.default.equal(store.getRaw('batches', 'batch_main_1')?.quantityOnHand, 38);
+    const reqAfterReject = store.getRaw('stockAdjustmentRequests', reqConcurrent.requestId);
+    strict_1.default.equal(reqAfterReject?.status, 'rejected');
+    strict_1.default.equal(reqAfterReject?.rejectionReason, 'Stock already updated via separate breakage log.');
 });

@@ -427,7 +427,7 @@ export const OperationsAndLedgersPanel: React.FC<OperationsAndLedgersPanelProps>
               <button
                 type="button"
                 onClick={handleExportMovementsCsv}
-                className="px-2.5 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl font-semibold flex items-center gap-1"
+                className="px-2.5 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl font-semibold flex items-center gap-1 min-h-[34px]"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>CSV</span>
@@ -651,7 +651,7 @@ export const OperationsAndLedgersPanel: React.FC<OperationsAndLedgersPanelProps>
               <button
                 type="button"
                 onClick={handleExportBranchCsv}
-                className="px-2.5 py-1 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold flex items-center gap-1"
+                className="px-2.5 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold flex items-center gap-1 min-h-[34px]"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>CSV</span>
@@ -659,7 +659,7 @@ export const OperationsAndLedgersPanel: React.FC<OperationsAndLedgersPanelProps>
               <button
                 type="button"
                 onClick={handleExportBranchPdf}
-                className="px-2.5 py-1 bg-teal-700 hover:bg-teal-800 text-white rounded-lg text-xs font-semibold flex items-center gap-1"
+                className="px-2.5 py-1.5 bg-teal-700 hover:bg-teal-800 text-white rounded-lg text-xs font-semibold flex items-center gap-1 min-h-[34px]"
               >
                 <FileText className="w-3.5 h-3.5" />
                 <span>PDF</span>
@@ -723,26 +723,28 @@ export const OperationsAndLedgersPanel: React.FC<OperationsAndLedgersPanelProps>
               <div className="p-3.5 border-b border-red-100 text-xs font-bold text-red-900">
                 Stock Mismatches
               </div>
-              <table className="w-full text-left border-collapse text-xs">
-                <thead className="bg-red-50 text-[10px] uppercase text-red-700 border-b border-red-200">
-                  <tr>
-                    <th className="py-2 px-3">Medicine / Batch</th>
-                    <th className="py-2 px-3 text-right">Ledger Expected</th>
-                    <th className="py-2 px-3 text-right">Batch On Hand</th>
-                    <th className="py-2 px-3 text-right">Variance</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-red-100">
-                  {reconciliation.mismatches.map((m) => (
-                    <tr key={m.batchId}>
-                      <td className="py-2 px-3 font-semibold text-slate-900">{m.productName} ({m.batchNumber})</td>
-                      <td className="py-2 px-3 text-right font-mono tabular-nums">{m.ledgerQuantity}</td>
-                      <td className="py-2 px-3 text-right font-mono tabular-nums">{m.recordedQuantity}</td>
-                      <td className="py-2 px-3 text-right font-mono tabular-nums font-bold text-red-700">{m.difference}</td>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead className="bg-red-50 text-[10px] uppercase text-red-700 border-b border-red-200">
+                    <tr>
+                      <th className="py-2 px-3">Medicine / Batch</th>
+                      <th className="py-2 px-3 text-right">Ledger Expected</th>
+                      <th className="py-2 px-3 text-right">Batch On Hand</th>
+                      <th className="py-2 px-3 text-right">Variance</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-red-100">
+                    {reconciliation.mismatches.map((m) => (
+                      <tr key={m.batchId}>
+                        <td className="py-2 px-3 font-semibold text-slate-900">{m.productName} ({m.batchNumber})</td>
+                        <td className="py-2 px-3 text-right font-mono tabular-nums">{m.ledgerQuantity}</td>
+                        <td className="py-2 px-3 text-right font-mono tabular-nums">{m.recordedQuantity}</td>
+                        <td className="py-2 px-3 text-right font-mono tabular-nums font-bold text-red-700">{m.difference}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
 
@@ -752,33 +754,35 @@ export const OperationsAndLedgersPanel: React.FC<OperationsAndLedgersPanelProps>
                 <RefreshCw className="w-4 h-4 text-teal-700" />
                 <span>Authorized Inventory Adjustments in Period ({reconciliation.adjustmentsInRange.length})</span>
               </div>
-              <table className="w-full text-left border-collapse text-xs">
-                <thead className="bg-slate-50 text-[10px] uppercase text-slate-500 border-b border-slate-200">
-                  <tr>
-                    <th className="py-2 px-3">Medicine &amp; Batch</th>
-                    <th className="py-2 px-3">Reason</th>
-                    <th className="py-2 px-3">Ref Doc</th>
-                    <th className="py-2 px-3 text-right">Prev → Adj</th>
-                    <th className="py-2 px-3 text-right">Delta</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {reconciliation.adjustmentsInRange.map((a) => (
-                    <tr key={a.adjustmentId} className="hover:bg-slate-50">
-                      <td className="py-2 px-3">
-                        <div className="font-semibold text-slate-900">{a.productNameSnapshot}</div>
-                        <div className="font-mono text-[10px] text-slate-500">{a.batchNumberSnapshot}</div>
-                      </td>
-                      <td className="py-2 px-3 text-slate-700">{INVENTORY_ADJUSTMENT_REASON_META[a.reason]?.label || a.reason}</td>
-                      <td className="py-2 px-3 font-mono text-slate-600">{a.referenceDocument}</td>
-                      <td className="py-2 px-3 text-right font-mono tabular-nums">{a.previousQuantity} → {a.adjustedQuantity}</td>
-                      <td className={`py-2 px-3 text-right font-mono tabular-nums font-bold ${a.quantityDelta >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                        {a.quantityDelta >= 0 ? `+${a.quantityDelta}` : a.quantityDelta}
-                      </td>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead className="bg-slate-50 text-[10px] uppercase text-slate-500 border-b border-slate-200">
+                    <tr>
+                      <th className="py-2 px-3">Medicine &amp; Batch</th>
+                      <th className="py-2 px-3">Reason</th>
+                      <th className="py-2 px-3">Ref Doc</th>
+                      <th className="py-2 px-3 text-right">Prev → Adj</th>
+                      <th className="py-2 px-3 text-right">Delta</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {reconciliation.adjustmentsInRange.map((a) => (
+                      <tr key={a.adjustmentId} className="hover:bg-slate-50">
+                        <td className="py-2 px-3">
+                          <div className="font-semibold text-slate-900">{a.productNameSnapshot}</div>
+                          <div className="font-mono text-[10px] text-slate-500">{a.batchNumberSnapshot}</div>
+                        </td>
+                        <td className="py-2 px-3 text-slate-700">{INVENTORY_ADJUSTMENT_REASON_META[a.reason]?.label || a.reason}</td>
+                        <td className="py-2 px-3 font-mono text-slate-600">{a.referenceDocument}</td>
+                        <td className="py-2 px-3 text-right font-mono tabular-nums">{a.previousQuantity} → {a.adjustedQuantity}</td>
+                        <td className={`py-2 px-3 text-right font-mono tabular-nums font-bold ${a.quantityDelta >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                          {a.quantityDelta >= 0 ? `+${a.quantityDelta}` : a.quantityDelta}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>

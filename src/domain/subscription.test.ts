@@ -42,13 +42,30 @@ test('evaluateSubscriptionAccess handles trial, active, date-expired, suspended,
   assert.equal(expiredTrial.isExpiredByDate, true);
   assert.equal(expiredTrial.blockReason, 'trial_expired');
 
-  // Active paid plan without expiry (legacy compatibility)
-  const legacyActive = evaluateSubscriptionAccess(
+  // An active status alone must not unlock a workspace.
+  const missingExpiryActive = evaluateSubscriptionAccess(
     { subscriptionStatus: 'active' },
     now
   );
-  assert.equal(legacyActive.isOperational, true);
-  assert.equal(legacyActive.effectiveStatus, 'active');
+  assert.equal(missingExpiryActive.isOperational, false);
+  assert.equal(missingExpiryActive.effectiveStatus, 'invalid');
+  assert.equal(missingExpiryActive.blockReason, 'subscription_record_invalid');
+
+  // Active paid plan with valid future membershipExpiresAt is operational
+  const validPaid = evaluateSubscriptionAccess(
+    {
+      subscriptionStatus: 'active',
+      planId: 'starter',
+      membershipExpiresAt: '2026-07-15T00:00:00.000Z',
+    },
+    now
+  );
+  assert.equal(validPaid.isOperational, true);
+  assert.equal(validPaid.effectiveStatus, 'active');
+
+  assert.equal(evaluateSubscriptionAccess({
+    subscriptionStatus: 'active', trialEndsAt: '2026-07-01T00:00:00.000Z'
+  }, now).blockReason, 'subscription_record_invalid');
 
   // Active paid plan past membershipExpiresAt
   const lapsedPaid = evaluateSubscriptionAccess(
@@ -221,8 +238,8 @@ test('computeAdminMembershipTransition handles activate, renew, suspend, deactiv
 });
 
 test('PLAN_CATALOG defines Starter, Professional, and Enterprise plans with single-owner pricing and entitlements', () => {
-  assert.equal(PLAN_CATALOG.starter.priceMonthlyInr, 299);
-  assert.equal(PLAN_CATALOG.professional.priceMonthlyInr, 499);
+  assert.equal(PLAN_CATALOG.starter.priceMonthlyInr, 399);
+  assert.equal(PLAN_CATALOG.professional.priceMonthlyInr, 999);
   assert.equal(PLAN_CATALOG.enterprise.priceMonthlyInr, null);
   assert.equal(PLAN_CATALOG.starter.maxStaff, 1);
   assert.equal(PLAN_CATALOG.professional.maxStaff, 1);

@@ -116,6 +116,11 @@ export const GeneralItemModal: React.FC<GeneralItemModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const errorBox = useRef<HTMLDivElement>(null);
+  const reportError = (message: string) => {
+    setError(message);
+    requestAnimationFrame(() => errorBox.current?.focus());
+  };
   const submittingRef = useRef(false);
 
   useEffect(() => {
@@ -200,14 +205,14 @@ export const GeneralItemModal: React.FC<GeneralItemModalProps> = ({
         mrpPaise = parseOptionalRupees(mrpInput);
       }
     } catch {
-      setError('Enter valid numeric amounts in rupees (up to 2 decimal places).');
+      reportError('Enter valid numeric amounts in rupees (up to 2 decimal places).');
       return;
     }
 
     const qtyNum = Number(initialQuantity.trim() || '0');
     const reorderNum = Number(reorderLevel.trim() || '5');
     if (!isEdit && (!Number.isInteger(qtyNum) || qtyNum < 0)) {
-      setError('Initial quantity must be a whole number (0 or greater).');
+      reportError('Initial quantity must be a whole number (0 or greater).');
       return;
     }
 
@@ -244,7 +249,7 @@ export const GeneralItemModal: React.FC<GeneralItemModalProps> = ({
     });
 
     if (!validation.valid || !validation.normalized) {
-      setError(validation.error || 'Please review the item details and try again.');
+      reportError(validation.error || 'Please review the item details and try again.');
       return;
     }
 
@@ -284,7 +289,7 @@ export const GeneralItemModal: React.FC<GeneralItemModalProps> = ({
       });
       onClose();
     } catch (err: any) {
-      setError(err?.message || 'Unable to save general item. Your entries have been kept.');
+      reportError(err?.message || 'Unable to save general item. Your entries have been kept.');
     } finally {
       submittingRef.current = false;
       setSaving(false);
@@ -328,17 +333,8 @@ export const GeneralItemModal: React.FC<GeneralItemModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+        <form onSubmit={handleSubmit} noValidate className="flex flex-col flex-1 min-h-0">
           <div className="p-5 overflow-y-auto space-y-4 text-xs">
-            {error && (
-              <div
-                role="alert"
-                className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-800 font-medium flex items-start gap-2"
-              >
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
-                <span>{error}</span>
-              </div>
-            )}
 
             {pharmaWarning && (
               <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 space-y-2">
@@ -727,22 +723,35 @@ export const GeneralItemModal: React.FC<GeneralItemModalProps> = ({
             </div>
           </div>
 
-          <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={saving}
-              className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-100 min-h-[44px]"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:bg-slate-300 text-white text-xs font-semibold min-h-[44px]"
-            >
-              {saving ? 'Saving...' : isEdit ? 'Save Changes' : 'Create General Item'}
-            </button>
+          <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-col gap-3 shrink-0">
+            {error && (
+              <div
+                ref={errorBox}
+                tabIndex={-1}
+                role="alert"
+                className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-800 text-xs font-medium flex items-start gap-2"
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+                <span>{error}</span>
+              </div>
+            )}
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={saving}
+                className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-100 min-h-[44px]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:bg-slate-300 text-white text-xs font-semibold min-h-[44px]"
+              >
+                {saving ? 'Saving...' : isEdit ? 'Save Changes' : 'Create General Item'}
+              </button>
+            </div>
           </div>
         </form>
       </div>

@@ -226,6 +226,7 @@ function seedFixture(store) {
         roundOffBill: true,
         requireScheduleHDetails: true,
         subscriptionStatus: 'active',
+        membershipExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
     });
     store.seed('memberships', `${pharmacyId}_${owner.uid}`, {
         id: `${pharmacyId}_${owner.uid}`,
@@ -1021,6 +1022,7 @@ function seedFixture(store) {
         invoicePrefix: 'MZ',
         nextExpenseSeq: 1,
         subscriptionStatus: 'active',
+        membershipExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
     });
     store.seed('memberships', `${pharmacyId}_${owner.uid}`, {
         pharmacyId,
@@ -1136,6 +1138,7 @@ function seedFixture(store) {
         pharmacyId,
         name: 'Audit Test Pharmacy',
         subscriptionStatus: 'active',
+        membershipExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
     });
     store.seed('memberships', `${pharmacyId}_${owner.uid}`, {
         pharmacyId,

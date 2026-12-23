@@ -237,3 +237,17 @@ class InMemoryTxStore {
     });
     strict_1.default.equal(ok.member.role, 'owner');
 });
+(0, node_test_1.default)('Paid plans require a membership expiry and trial records cannot borrow paid grace', () => {
+    const now = Date.UTC(2026, 6, 1);
+    const past = new Date(now - 1000).toISOString();
+    const future = new Date(now + 60000).toISOString();
+    strict_1.default.equal((0, platformAdmin_1.evaluateSubscriptionRecord)({
+        subscriptionStatus: 'active', trialEndsAt: future,
+    }, now).blockCode, 'subscription_record_invalid');
+    strict_1.default.equal((0, platformAdmin_1.evaluateSubscriptionRecord)({
+        subscriptionStatus: 'trial', trialEndsAt: past, gracePeriodEndsAt: future,
+    }, now).isOperational, false);
+    strict_1.default.equal((0, platformAdmin_1.evaluateSubscriptionRecord)({
+        subscriptionStatus: 'active', membershipExpiresAt: past, gracePeriodEndsAt: future,
+    }, now).isOperational, true);
+});

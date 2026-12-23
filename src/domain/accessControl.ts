@@ -219,16 +219,14 @@ export function resolvePlatformOwner(
   }
 
   const email = identity.email.trim().toLowerCase();
-  const isSuperAdminEmail = email === 'frustratedaditya002@gmail.com' || (config?.email && email === config.email.trim().toLowerCase());
-
-  if (!isSuperAdminEmail) {
+  if (!config?.uid || config.uid !== identity.uid || !config.email || email !== config.email.trim().toLowerCase()) {
     return {
       isSuperAdmin: false,
       role: null,
       uid: identity.uid,
       email: identity.email,
       diagnosticCode: 'SUPER_ADMIN_REQUIRED',
-      message: 'Platform Super Admin authorization requires verified Super Admin email.',
+      message: 'Platform Super Admin authorization requires the configured UID and verified email.',
     };
   }
 

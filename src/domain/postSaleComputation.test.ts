@@ -293,6 +293,45 @@ test('reconciles split tenders, GST split, credit limit, and allows cash sale on
   );
   assert.equal(cashPlan.creditDuePaise, 0);
   assert.equal(cashPlan.customerUpdate?.creditBalancePaise, 25000);
+
+  // Customer with Udhaar disabled cannot take credit, but cash sale still works
+  assert.throws(
+    () =>
+      computePostSaleTransactionPlan(
+        makeBaseContext({
+          customer: {
+            customerId: 'cust_1',
+            pharmacyId: 'pharm_1',
+            udhaarEnabled: false,
+            creditBalancePaise: 0,
+            creditLimitPaise: 20000,
+          },
+          payload: {
+            customerId: 'cust_1',
+            paymentMode: 'credit',
+            amountPaidPaise: 0,
+          },
+        })
+      ),
+    (err: unknown) => err instanceof BackendCallError && err.code === 'failed-precondition'
+  );
+  const cashDisabledUdhaar = computePostSaleTransactionPlan(
+    makeBaseContext({
+      customer: {
+        customerId: 'cust_1',
+        pharmacyId: 'pharm_1',
+        udhaarEnabled: false,
+        creditBalancePaise: 0,
+        creditLimitPaise: 20000,
+      },
+      payload: {
+        customerId: 'cust_1',
+        paymentMode: 'cash',
+        amountPaidPaise: 20000,
+      },
+    })
+  );
+  assert.equal(cashDisabledUdhaar.creditDuePaise, 0);
 });
 
 test('firestore.rules enforces postSale invariants and keeps shareTokens and catalogue locked', () => {
